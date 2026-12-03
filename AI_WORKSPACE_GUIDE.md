@@ -38,8 +38,14 @@ thesis/
 ├── 02_Experiments/
 │   ├── requirements.txt
 │   ├── 1_train_discover/           ← Experiment 1: initial training discovery
-│   └── 2_experiment_scaling/       ← Experiment 2: worker/throughput scaling
-│       └── experiment_summary.md   ← Analysis: OS Page Cache, GPU Starvation findings
+│   ├── 2_experiment_scaling/       ← Experiment 2: worker/throughput scaling
+│   │   └── experiment_summary.md   ← Analysis: OS Page Cache, GPU Starvation findings
+│   └── 3_minatoloader_baseline/    ← Experiment 3: MinatoLoader analysis & improvements
+│       ├── 3.1_light_baseline/     ← Light augmentation baseline
+│       ├── 3.2_heavy_comparison/   ← Heavy augmentation B1 (4W) vs B2 (8W)
+│       ├── 3.3_adaptive_scheduler/ ← C1 (Dynamic Worker Scheduler) & C2 (Adaptive P75)
+│       ├── 3.4_worker_scaling_sweep/ ← Dual-Perspective (Mode A vs B) + P/E-Core + Lock Contention
+│       └── 3.5_stateful_flag_routing/ ← Profile-Once Stateful Flag-Based Fast/Slow Routing (Ours)
 │
 └── 03_Thesis_Draft/               ← Draft chapters of the master's thesis
 ```

@@ -90,3 +90,40 @@ tags:
   - [ ] จะ Implement Multi-Node Awareness หรือเป็นแค่ Future Work?
   - [ ] มี Mac Mini M1 ให้ทดสอบได้จริงหรือเปล่า?
 - **Next Step:** ทดสอบ PyTorch MPS + DataLoader multi-worker บน Apple Silicon และเริ่ม PoC Architecture สำหรับ Joint Tuner (num_workers + prefetch_factor)
+
+
+---
+
+### 🗓️ 2026-10-17
+
+- **สิ่งที่ทำ:**
+  1. รัน Dual-Perspective Worker Scaling Sweep (Workers 1–8) เปรียบเทียบ **Mode A (With Validation Pause)** กับ **Mode B (Continuous Streaming)** บนฮาร์ดแวร์ Intel i5-12450HX (4 P-Cores + 4 E-Cores)
+  2. จัดทำชุดกราฟสำหรับอัปเดตอาจารย์ที่ปรึกษา (Fig 1–7 และ Epoch 1 vs Epoch 2 comparison) ใน `3.4_worker_scaling_sweep/advisor_plots/`
+- **สิ่งที่ค้นพบ (Insights):**
+  - **C1/C2 (Dynamic Python Auto-tuning):** พบว่าการสร้าง/ฆ่า Worker Process กลางอากาศใน Python มี Process Spawn Overhead และ Sawtooth Reset ทำให้แพ้ Static Optimal (4 P-Core Workers)
+  - **P-Core vs E-Core Scaling (Mode B):** สเกลดีมากช่วง W=1→4 (`4.08 → 15.05 img/s`) แต่ชะลอตัวเมื่อล้นไป E-Cores (W=5→8 ได้ `16.96 → 19.77 img/s`)
+  - **Queue Saturation & IPC Lock Contention (Mode A):** ช่วง Validation นาน 5–10 นาที Workers ปั๊มข้อมูลจน `mp.Queue(maxsize=50)` เต็ม 50/50 ทำให้เกิด Thundering Herd เมื่อ GPU กลับมาดึงข้อมูล Wait Latency กระโดดจาก `1.7 ms` (W=1) เป็น `28.8 ms` (W=8) และ Throughput ตกจาก `31.0 → 20.6 img/s` (พิสูจน์ยืนยันด้วย Epoch 1 vs Epoch 2)
+  - **MLPerf Validation Gap:** โค้ด MinatoLoader ต้นฉบับตั้ง `START_EVAL_AT=500` จึงเลี่ยง Validation ในช่วงแรก ไม่เคยเจอปัญหานี้
+- **อ้างอิงผลลัพธ์:** [[final_thesis_results]]
+
+---
+
+### 🗓️ 2026-12-01
+
+- **สิ่งที่ทำ:**
+  1. บันทึก Feedback จากการประชุมอาจารย์ครั้งก่อน:
+     - อาจารย์แนะนำว่าไม่จำเป็นต้อง Validate ทุก Epoch ตั้งแต่ต้น (ช่วงแรกโมเดลกำลังปรับปรุงตัวอยู่แล้ว) สามารถใช้ **Dynamic Validation Schedule** (ช่วงต้นห่าง ช่วงหลังค่อยถี่) เพื่อลดเวลารวมได้
+     - อาจารย์เสนอให้ลองทดสอบบน **Unified Memory** ด้วย (ยังรอจัดหาจอ/อุปกรณ์)
+  2. ทบทวนทิศทาง Thesis ใหม่เพื่อเตรียมอัปเดตอาจารย์สัปดาห์หน้า: ยึดแก่น **"Profile-Once / Lightweight Stateful Pipeline Optimization"** (ต่อยอดจากบทเรียนที่ C1 Dynamic Worker Scaling มี Python Overhead สูง)
+  3. ตรวจสอบโค้ดต้นฉบับ `MinatoLoader` ([pytorch_loader.py](file:///home/mew/Desktop/mew/study/Master%20degree/thesis/02_Experiments/3_minatoloader_baseline/MinatoLoader/Minato/data_loading/pytorch_loader.py#L261-L270)) และออกแบบ + รัน **Experiment 3.5: Stateful Flag-Based Fast/Slow Routing**
+- **สิ่งที่ค้นพบ (Breakthrough!):**
+  - **จุดบอด 3 เด้งใน MinatoLoader เดิม:** การใช้ `ThreadPoolExecutor` + `timeout` แบบ Stateless ทำให้เกิด (1) Double Computation (ทำไปจน Timeout แล้วทิ้ง ให้ Slow Worker ทำใหม่), (2) Python Zombie Threads กิน CPU ฟรีในแบ็คกราวด์, และ (3) เกิดซ้ำซากทุก Epoch (ขณะที่ `timeout=2.0s` บน GitHub ไม่เคย Trigger เลยทำให้ 3 Slow Workers ว่างงาน 100%)
+  - **Intrinsic Sample Slowness Proof:** บน KiTS19 ขนาดไฟล์ต่างกัน 6.1× (`40.8–250.0 MB`), ขนาดไฟล์สหสัมพันธ์กับเวลาประมวลผล **$r = 0.9336$**, เวลา Pass 1 vs Pass 2 สหสัมพันธ์ **$r = 0.9739$**, และ **P75 Slow-Sample Overlap = 100.0% (10/10 รูปเดิมเป๊ะ!)**
+  - **Benchmark Results (4 Workers, 5 Epochs, Heavy Augmentation):**
+    - `Original Minato (Fixed 2s)`: Steady-State `13.70 img/s` (Peak `14.19`), 0 Timeouts (Slow workers idle)
+    - `Stateless P75 (Paper)`: Steady-State `13.26 img/s` (Peak `12.90`), **90 Timeouts**, **สูญเสีย CPU ฟรี 37.43 วินาที!**
+    - `Stateful Flag Routing (Ours)`: Steady-State **`16.12 img/s`** (Peak E4–E5 **`17.97 img/s`**, **เร็วขึ้น +26.6% vs Original / +39.3% vs Stateless P75**), **0 Timeouts**, **Wasted CPU = 0.0s (-100%)**, ใช้ RAM เก็บ Flag เพียง **39 ไบต์**!
+- **อ้างอิงผลลัพธ์:** [[experiment_summary|Exp 3.5 Stateful Flag Routing]] (`02_Experiments/3_minatoloader_baseline/3.5_stateful_flag_routing/experiment_summary.md`) และอัปเดตโครงสร้างใน [[AI_WORKSPACE_GUIDE]]
+- **Next Step (ก่อนพบอาจารย์วันจันทร์หน้า):**
+  - [ ] ทำ Simulation / Experiment เพิ่มเติมเรื่อง **Dynamic Validation Scheduling** (เทียบ Validate ทุก Epoch vs Progressive/Dynamic Validation) ตามคำแนะนำอาจารย์ เพื่อโชว์การลด Total Time-to-Train
+  - [ ] เตรียมสไลด์อัปเดตอาจารย์วันจันทร์หน้า (รวมแก่น Profile-Once: Startup P-Core Worker + Stateful Flag Routing + Dynamic Validation)

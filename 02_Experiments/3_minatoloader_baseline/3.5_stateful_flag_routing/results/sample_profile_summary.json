@@ -1,0 +1,20 @@
+{
+  "num_train_samples": 39,
+  "size_mb_min": 40.8,
+  "size_mb_max": 249.98,
+  "pass1_ms_min": 168.7,
+  "pass1_ms_median": 288.2,
+  "pass1_ms_p75": 414.5,
+  "pass1_ms_max": 879.3,
+  "pass2_ms_min": 149.8,
+  "pass2_ms_median": 245.6,
+  "pass2_ms_p75": 320.9,
+  "pass2_ms_max": 629.9,
+  "corr_size_vs_time": 0.9336,
+  "corr_pass1_vs_pass2": 0.9739,
+  "corr_crop_p1_vs_p2": 0.977,
+  "p75_slow_overlap_pct": 100.0,
+  "count_gt_2000ms_p1": 0,
+  "count_gt_2000ms_p2": 0,
+  "count_gt_p75_p1": 10
+}
