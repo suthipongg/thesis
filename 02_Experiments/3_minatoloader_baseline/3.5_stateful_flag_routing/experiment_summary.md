@@ -55,8 +55,39 @@ aliases:
 
 ---
 
+## 4. สถิติเชิงลึก: สัดส่วนข้อมูลช้าใน Dataset และเวลาที่สูญเปล่าจากการคำนวณซ้ำ
+
+![Dataset Imbalance & Statistical Tests](./results/plots/fig3_dataset_imbalance_and_stats.png)
+
+![Duplicate-Work Waste Breakdown](./results/plots/fig4_duplicate_work_waste_breakdown.png)
+
+### 4.1 สัดส่วนของข้อมูลช้าใน Dataset & ผลทดสอบทางสถิติ ($N = 39$)
+- **สัดส่วนจำนวนข้อมูล vs สัดส่วนภาระคำนวณ (Pareto Imbalance):**
+  - กลุ่มรูปช้า ($> P_{75}$) มีเพียง **10 / 39 รูป (`25.6%` ของ Dataset)** แต่กินเวลาคำนวณรวมถึง **4.48s จาก 10.92s (`41.0%` ของภาระ CPU ทั้ง Epoch!)**
+  - กลุ่มรูปเร็ว (`29 / 39 = 74.4%`): ค่าเฉลี่ย `222.1 ± 46.1 ms` (Median `221.7 ms`)
+  - กลุ่มรูปช้า (`10 / 39 = 25.6%`): ค่าเฉลี่ย `447.9 ± 100.6 ms` (Median `405.3 ms`) $\to$ **ช้ากว่ากลุ่มเร็ว `2.02×`**
+- **การกระจายตัวและนัยสำคัญทางสถิติ:**
+  - การกระจายเบ้ขวาชัดเจน: **Skewness = `1.37`**, **CV = `42.1%`**, **IQR = `127.2 ms`**
+  - **Size vs Time:** Pearson $r = 0.9336$ ($p = 4.45 \times 10^{-18}$), Spearman $\rho = 0.9581$ ($p = 1.10 \times 10^{-21}$)
+  - **Pass 1 vs Pass 2 Consistency:** Pearson $r = 0.9739$ ($p = 2.05 \times 10^{-25}$), Spearman $\rho = 0.9697$ ($p = 2.96 \times 10^{-24}$), **P75 Overlap = `100.0%`**
+  - **ความแตกต่างกลุ่มช้า vs เร็ว:** Welch $t = 6.52$ ($p = 6.06 \times 10^{-5}$), Mann-Whitney $U = 290.0$ ($p = 1.68 \times 10^{-6}$), **Cohen's $d = 2.75$ (Effect Size ระดับสูงมาก)**
+  - **ต้นตอเชิงโครงสร้าง:** ฟังก์ชัน `RandBalancedCrop` (สแกน Connected Components บนก้อน 3D เต็มก่อน Crop) กินเวลาถึง **`77.8%`** ในรูปช้า เทียบกับ `55.0%` ในรูปเร็ว (ส่วน 3D Heavy Aug หลัง Crop คงที่ ~100ms)
+
+### 4.2 ปริมาณเวลาที่สูญเปล่าจากการคำนวณซ้ำ (5 Epochs, 4 Workers)
+- **เวลา CPU ของ Fast Workers ที่เสียทิ้งก่อนตัด Timeout (Stateless P75):**
+  - รวม 5 Epochs: เสียเวลาฟรี **`37.43 CPU-seconds`** จากงบ 4 Workers ทั้งหมด `70.16 CPU-seconds` = **`53.3%` ของเวลา CPU ทั้งหมด!** *(E1: `79.6%`, E2: `48.5%`, E3: `43.7%`, E4: `33.6%`, E5: `33.1%`)*
+  - เฉพาะช่วง Steady-State (E2–E5): เสียเวลาฟรี **`18.26 CPU-seconds`** จาก `46.08 CPU-seconds` = **`39.6%` ของเวลา CPU ของ Fast Workers!** *(ยังไม่รวมเวลาที่ Python Zombie Thread รันต่อหลัง Timeout!)*
+- **สัดส่วนของ Sample ที่ถูกเตะไปคำนวณซ้ำ 2 รอบ:**
+  - รวม 5 Epochs: **`90 / 197` ครั้ง (`45.7%`)** — และช่วง Steady-State (E2–E5): **`44 / 133` ครั้ง (`33.1%`)** (สูงกว่าสัดส่วนรูปช้าจริง `25.6%` เพราะ Zombie Threads แย่ง CPU ทำให้รูปปานกลางพลอยหลุด Timeout ไปด้วย!)
+- **ผลกระทบต่อเวลาเทรนจริง (Actual Wall-Clock Training Time, 5 Epochs):**
+  - `Stateless P75`: **`17.54 s`** vs `Original Fixed 2s`: **`14.41 s`** vs **`Stateful Flag (Ours)`: `12.37 s`**
+  - การตัดการคำนวณซ้ำลดเวลาเทรนรวม 5 Epochs ลงได้ทันที **`-29.5%` (`5.17 s`)** เทียบ Stateless P75 และ **`-14.1%` (`2.04 s`)** เทียบ GitHub เดิม!
+
+---
+
 ## 📁 ไฟล์และสคริปต์ที่เกี่ยวข้อง
 - [profile_sample_times.py](file:///home/mew/Desktop/mew/study/Master%20degree/thesis/02_Experiments/3_minatoloader_baseline/3.5_stateful_flag_routing/profile_sample_times.py)
 - [run_flag_routing_benchmark.py](file:///home/mew/Desktop/mew/study/Master%20degree/thesis/02_Experiments/3_minatoloader_baseline/3.5_stateful_flag_routing/run_flag_routing_benchmark.py)
 - [plot_flag_routing_results.py](file:///home/mew/Desktop/mew/study/Master%20degree/thesis/02_Experiments/3_minatoloader_baseline/3.5_stateful_flag_routing/plot_flag_routing_results.py)
+- [plot_waste_and_stats.py](file:///home/mew/Desktop/mew/study/Master%20degree/thesis/02_Experiments/3_minatoloader_baseline/3.5_stateful_flag_routing/plot_waste_and_stats.py)
 - [sample_profile.csv](file:///home/mew/Desktop/mew/study/Master%20degree/thesis/02_Experiments/3_minatoloader_baseline/3.5_stateful_flag_routing/results/sample_profile.csv)

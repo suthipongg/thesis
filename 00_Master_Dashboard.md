@@ -11,6 +11,8 @@ tags:
 ## 🎯 1. Core Planning (เป้าหมายและแผนงาน)
 
 - **Blueprint & Research Idea:** [[01_Research_Idea]] — โครงร่างวิทยานิพนธ์ฉบับปรับปรุง (Gap Analysis, Q&A, ทิศทางสุดท้าย)
+- **MVT Final Decision & 8-Week Roadmap:** [[01_Knowledge_Base/02_Notes/MVT_Thesis_Decision_and_Roadmap|MVT_Thesis_Decision_and_Roadmap]] — บทวิเคราะห์ฟันธงแนวทาง A และแผนปิดเล่ม
+- **Advisor Reset Storyline (เล่าตั้งแต่ต้น + ผล PoC):** [[01_Knowledge_Base/02_Notes/Advisor_Reset_Storyline|Advisor_Reset_Storyline]] — บทสรุปเส้นทางวิจัยตั้งแต่เคสพยากรณ์จนถึง SmartDataLoader PoC
 - **Daily Log:** [[02_Research_Diary]] — บันทึกประจำวัน และบันทึกการประชุมอาจารย์
 
 ## 📚 2. Knowledge Base (คลังความรู้)
@@ -25,7 +27,8 @@ tags:
 
 *โฟลเดอร์ `02_Experiments/` ใช้เก็บ Source Code, Jupyter Notebooks และสรุปวิเคราะห์ผลการทดลองเชิงลึกไว้คู่กับโค้ด*
 
-- [[experiment_summary]] — ผลวิเคราะห์ล่าสุดเรื่อง Data Bottleneck และ OS Page Cache (`2_experiment_scaling`)
+- [[experiment_summary]] — ผลวิเคราะห์เรื่อง Data Bottleneck และ OS Page Cache (`2_experiment_scaling`)
+- [[02_Experiments/4_smart_dataloader_poc/experiment_summary|SmartDataLoader PoC Summary]] — **ผลการทดลองหลักแนวทาง A (`4_smart_dataloader_poc`)** เทียบ 5 Auto-Tuning Baselines บน 3 สถานการณ์จริง
 
 ## ✍️ 4. Thesis Draft (ร่างวิทยานิพนธ์)
 

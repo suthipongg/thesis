@@ -91,7 +91,6 @@ tags:
   - [ ] มี Mac Mini M1 ให้ทดสอบได้จริงหรือเปล่า?
 - **Next Step:** ทดสอบ PyTorch MPS + DataLoader multi-worker บน Apple Silicon และเริ่ม PoC Architecture สำหรับ Joint Tuner (num_workers + prefetch_factor)
 
-
 ---
 
 ### 🗓️ 2026-10-17
@@ -127,3 +126,81 @@ tags:
 - **Next Step (ก่อนพบอาจารย์วันจันทร์หน้า):**
   - [ ] ทำ Simulation / Experiment เพิ่มเติมเรื่อง **Dynamic Validation Scheduling** (เทียบ Validate ทุก Epoch vs Progressive/Dynamic Validation) ตามคำแนะนำอาจารย์ เพื่อโชว์การลด Total Time-to-Train
   - [ ] เตรียมสไลด์อัปเดตอาจารย์วันจันทร์หน้า (รวมแก่น Profile-Once: Startup P-Core Worker + Stateful Flag Routing + Dynamic Validation)
+
+---
+
+### 🗓️ 2026-12-04
+
+- **สิ่งที่ทำ:**
+  1. ออกแบบและรัน **Experiment 3.6: Dynamic Validation Scheduling** บน Real 25-Epoch 3D UNet Training Trace (ใช้ Stateful Flag Minato 4W) ร่วมกับค่าเวลา Validation จริงที่วัดได้ (`581.3s ± 4.0s` จาก $n=22$ รอบใน Exp 3.4)
+  2. เปรียบเทียบ 4 นโยบาย: `Fixed K=1`, `Fixed K=5`, `Progressive (Coarse→Fine)`, และ `Loss-Aware Adaptive` ทั้งบน Real 25 Epochs และ 100-Epoch Realistic Medical Training Projection
+  3. จัดทำเอกสารแผนอัปเดตอาจารย์ฉบับสมบูรณ์สำหรับประชุมวันจันทร์หน้า
+- **สิ่งที่ค้นพบ (Insights):**
+  - **Real 25-Epoch Trace:** Stateful Flag Minato 4W รักษาความเร็วเสถียรที่ `15.1–16.9 img/s` ตลอด 25 Epochs โดย Train Loss ลดจาก `0.7985 → 0.6232`
+  - **Dynamic Validation Impact (25 Epochs):** `Progressive` ลดเวลาจาก `4.06 hr → 1.31 hr` (**-67.7%**) โดยยังคงตรวจครบ 5/5 Epochs สุดท้าย และ `Loss-Aware Adaptive` ปรับอัตโนมัติตามความชัน EMA Loss ลดเวลาลง **-59.7%**
+  - **100-Epoch Full-Stack Speedup (Amdahl's Law):** การแก้เฉพาะ DataLoader ลดช่วง Train จาก `19.5m → 3.5m` (5.6×) แต่เมื่อทำ Co-Optimization ร่วมกับ `Progressive Dynamic Validation (10→5→2)` ลดเวลา End-to-End จาก **`16.55 hr → 3.46 hr` (เร็วขึ้นรวม `4.8×` ประหยัดไป `12.76 ชม.`)** พร้อมความละเอียดช่วง 20 Epochs สุดท้ายสูงกว่า `Fixed K=5` ถึง **2.5 เท่า** (`10/20` vs `4/20`)
+- **อ้างอิงผลลัพธ์:** [[02_Experiments/3_minatoloader_baseline/3.6_dynamic_validation/experiment_summary|Exp 3.6 Dynamic Validation]] และ [[01_Knowledge_Base/02_Notes/Advisor_Update_2026_12_07|Advisor Update Brief (Dec 2026)]]
+- **Next Step:** ประชุมอัปเดตอาจารย์วันจันทร์หน้าเพื่อยืนยัน Scope 3 เสาหลัก (Startup Worker + Stateful Flag Routing + Dynamic Validation) และตกลงเรื่องความจำเป็นของ Unified Memory
+
+---
+
+### 🗓️ 2026-12-07
+
+- **สิ่งที่ทำ:** ประชุมอาจารย์ที่ปรึกษา นำเสนอ Exp 3.5 (Stateful Flag Routing) และ Exp 3.6 (Dynamic Validation)
+- **Feedback จากอาจารย์:**
+  - มองว่า MinatoLoader มีความไม่สมบูรณ์ (source code ไม่ครบตามที่ paper เคลม) จึงไม่ควรใช้เป็นฐานหลักเพียงตัวเดียว
+  - ต้องนิยามให้ชัดก่อนว่า "ปัญหาที่เราจะแก้คืออะไร"
+  - ถ้าจะแก้ปัญหาแนวเดียวกับ Minato (เวลา preprocessing ต่อ sample ไม่เท่ากัน เช่น ภาพแพทย์ วิดีโอ เสียง จนบล็อก GPU) ต้องสำรวจว่ามี paper อื่นแก้ปัญหานี้หรือไม่ และเปรียบเทียบหลายระบบ การเทียบกับ paper เดียวดูไม่ดี
+  - อาจารย์ถามจำนวน citation ของ Minato — พบเพียง 1 รายการ (เพราะเพิ่งตีพิมพ์ 2026)
+  - ครั้งหน้าให้เล่าตั้งแต่ต้นทั้งหมด (research journey) เพราะเว้นช่วงนาน
+- **ข้อสังเกตของตัวเอง:**
+  - เป้าหมายจริงคือ optimize training pipeline
+  - จุดเริ่มต้นคือเคส cold start / โหลดข้อมูลช้าของงานพยากรณ์ (ลูกศิษย์อาจารย์อีกท่าน) ซึ่งสาเหตุหลักคือไม่ได้ตั้ง `num_workers` → เกิดไอเดีย auto-tune → ค้นไปเจอ MinatoLoader
+  - แต่ปัญหาที่ Minato แก้ (per-sample preprocessing variability) เป็นคนละจุดกับปัญหาตั้งต้น (การตั้งค่า DataLoader ที่เหมาะกับเครื่อง)
+- **Next Step:** ตัดสินใจทิศทาง และเตรียมเอกสารเล่า research journey ตั้งแต่ต้นสำหรับการประชุมครั้งถัดไป
+  - **แผนตัดสินใจทิศทาง MVT ล่าสุด:** วิเคราะห์เปรียบเทียบแนวทาง A vs B แบบ Devil's Advocate และวางแผน Minimum Viable Thesis 8 สัปดาห์ไว้ที่ [[01_Knowledge_Base/02_Notes/MVT_Thesis_Decision_and_Roadmap|MVT Blueprint & Thesis Final Decision]]
+
+1. สรุปเรื่อง MinatoLoader: ควรเอามาเทียบด้วยไหม?
+
+ตัดออกจากตารางเปรียบเทียบหลักได้เลยครับ (เอาไปเขียนแค่ 1 ย่อหน้าใน บทที่ 2 Related Work พอ)
+
+- เหตุผล:
+  1. คนละโจทย์กัน: Minato เน้น Fast/Slow Queue แก้เรื่องขนาดข้อมูลไม่เท่ากัน ไม่ใช่ Auto-tuning พารามิเตอร์ num_workers + prefetch_factor ของ PyTorch
+  2. อาจารย์ไม่ให้เครดิตอยู่แล้ว: โค้ดไม่สมบูรณ์ตามเปเปอร์ + มีแค่ 1 Citation ถ้ายังฝืนเอาไปวางเป็นคู่แข่งหลัก อาจารย์จะตั้งแง่ทันที
+
+2. แล้วควรเทียบกับ Baseline ตัวไหน + ไอเดียอะไรที่จะทำให้เราชนะจริง?
+
+5 Baselines ที่ตรงโจทย์ 100% และกรรมการยอมรับทุกคน (รันใน Python/PyTorch ได้หมด):
+
+1. PyTorch Default (W=0) — ตัวแทนผู้ใช้ทั่วไป / เคสงานพยากรณ์ที่เจอ Cold-start & GPU รอ
+2. Naive Heuristic (W = os.cpu_count(), P=2) — กฎที่คนส่วนใหญ่ใช้ตาม Docs/Blog (มักเกิด OOM/Swap หรือช้าเพราะล้นไป E-Cores)
+3. Rate-Matching Formula (DLCache ISORC '23 / DS2 OSDI '18 style:
+   W=⌈tfetch/tgpu⌉) — สายคณิตศาสตร์ที่มีเปเปอร์รองรับชัดเจน (จุดอ่อน: ไม่ดูเพดาน RAM, ไม่จูน prefetch_factor, ไม่แยก P/E-Core)
+4. Reactive Hill-Climbing (tf.data-style Dynamic Tuner) — ปรับ Worker ตาม Throughput ย้อนหลัง (จุดอ่อน: ตาบอดเรื่อง RAM จนเสี่ยง OOM/Swap และถ้าปรับกลาง Epoch ใน Python จะติด Spawn Overhead)
+5. Static Resource Model (Plumber MLSys '22 style) — คำนวณ Static ครั้งเดียว (จุดอ่อน: ไม่แยก P/E-Core และไม่มี Safety Rollback เมื่อโหลดเครื่องเปลี่ยน)
+6. (+ เส้นอ้างอิง Manual Grid-Search Oracle เพื่อพิสูจน์ว่าวิธีเราหาค่าได้ใกล้เคียง 95–100% ของจุดดีที่สุดโดยไม่ต้องจูนมือ)
+
+ไอเดียหลักที่ทำให้เรา "ชนะ" คู่แข่งข้างบนได้จริง (ไม่ใช่ล็อกแนวทางเปล่าๆ):
+
+จุดขายของเราคือ Joint Optimization 3 อย่างพร้อมกัน ที่ 5 ตัวข้างบนขาดอย่างใดอย่างหนึ่งไปหมด:
+
+1. Hybrid CPU Topology-Aware (P-Core First + os.sched_setaffinity): แยก P-Cores กับ E-Cores อัตโนมัติจาก /sys/devices/system/cpu/ แล้วผูก Worker ลง P-Cores ก่อน (ชนะ Heuristic / DLCache / Plumber ที่เหมาว่าทุกคอร์แรงเท่ากัน)
+2. Proactive Joint RAM Budgeting (num_workers × prefetch_factor): วัด RAM ต่อ Worker และต่อ Batch จริงตอน Warmup เพื่อปรับแลกเปลี่ยน (W, P) ให้อยู่ใต้เพดาน RAM เสมอ (ชนะ tf.data-style / DLCache ที่ดันจน OOM หรือ Swap Thrashing บนเครื่อง 16GB)
+3. Zero-Waste Warmup + Epoch-Boundary + Safety Rollback: โปรไฟล์แค่ 25 Batches แรกแล้วเปลี่ยนค่าตอนขึ้น Epoch 2 (ชนะ Mid-epoch Python Scaling ที่เสีย Spawn Overhead) พร้อม Rollback ทันทีถ้า Throughput ตก (การันตี Worst-case ไม่แย่กว่าเดิม)
+
+
+---
+
+### 🗓️ 2026-12-07 (ช่วงบ่าย — พัฒนาและรัน Proof-of-Concept `SmartDataLoader` สำเร็จครบสมบูรณ์)
+
+- **สิ่งที่ทำ:**
+  1. ทบทวนงานวิจัยสาย Data Pipeline Auto-Configuration ปี 2021–2026 ที่แก้โจทย์เดียวกันโดยตรง (ตัด `MinatoLoader` ออกจากการเป็น Baseline หลักตามข้อสรุปเรื่อง Problem Mismatch): `tf.data AUTOTUNE (PVLDB '21)`, `Plumber (MLSys '22)`, `DPT (arXiv '22)`, `DLCache (ISORC '23)`, `Cedar (PVLDB '24)`, และ `SPDL (Meta '25)`
+  2. สร้างโฟลเดอร์การทดลองใหม่ `02_Experiments/4_smart_dataloader_poc/` และพัฒนา Python Drop-in Middleware `smart_dataloader.py` ที่ตรวจจับ P-Cores/E-Cores อัตโนมัติจาก `/sys/devices/system/cpu/` และวัดหน่วยความจำจริงระดับโพรเซส (`USS + Pss_Shmem`) จาก `/proc/<pid>/smaps_rollup`
+  3. รันการทดลองจริงแบบ Isolated Subprocess เทียบ `SmartDataLoader` กับ 5 Baselines (`B0: Default W=0`, `B1: Naive CPU=12`, `B2: DLCache Rate-Matching`, `B3: tf.data-style Reactive`, `B4: Plumber Static LP`) บน 3 สถานการณ์ + 2 Hardware Ablations และจัดทำเอกสารบทพูดคุยกับอาจารย์ตั้งแต่ต้นจนจบ
+- **สิ่งที่ค้นพบ (Key Empirical Insights):**
+  - **S1 (2D Vision Data-Bound, Budget 1,400 MB):** `B1 (W=12)` เกิด OOM (`1,615.6 MB`); `SmartDataLoader` เลือก `(W*=4, P*=2)` พร้อมผูก Physical P-Cores แบบ 1-ต่อ-1 และจำกัด `OMP_NUM_THREADS=1` ทำความเร็วสูงสุด **`348.82 img/s`** (ชนะ `B2=303.07`, `B3=292.69`, `B4=288.89`, `B0=87.59`) และใช้ RAM ต่ำสุดในกลุ่ม Multi-worker (`614.1 MB`)
+  - **S2 (2D Vision Compute-Bound, Budget 1,400 MB):** `SmartDataLoader` วัด $\omega = 0.13$ แล้วลดเหลือ `(W*=1, P*=2)` อัตโนมัติ เลี้ยง GPU เต็ม **`99.3%`** (`39.45 img/s`) โดยใช้ RAM เพียง **`117.3 MB`** (ประหยัด RAM ลง **84.3%** เทียบกับ `B1` ที่ผลาญ `745.7 MB`)
+  - **S3 (3D Medical KiTS19 3-Window High-Memory, Tight Budget 600 MB):** ทุก Baseline ที่ล็อก `P=2` (`B1`, `B2`, `B3`, `B4`) เกิด **OOM Crash (`607–864 MB > 600 MB`)** ทั้งหมด มีเพียง `SmartDataLoader` ที่ปรับลด `P: 2→1` ร่วมเป็น `(W*=2, P*=1)` จนรอด OOM (`589.5 MB ≤ 600 MB`, พยากรณ์ล่วงหน้า `582 MB` คลาดเคลื่อนเพียง 1.3%) และทำความเร็ว **`17.46 vol/s`** (เร็วกว่า `B0 W=0` ที่ได้ `7.68 vol/s` ถึง **2.27 เท่า**)
+  - **Hardware Ablations:** พิสูจน์ชัดว่า `4W Pinned P-Cores` (`337.7 img/s`) ชนะ `4W Unpinned OS` (`308.1 img/s`) และ `6W Mixed 4P+2E` (`293.9 img/s` — พิสูจน์คอขวด Round-Robin E-Core Straggler) รวมถึงระบบ Dynamic RAM Guard ลด `(W=3, P=1) → (W=1, P=2)` กด RAM ลงจาก `601 MB → 398 MB < 490 MB` ได้ทันทีเมื่อจำลองภาวะโปรแกรมอื่นแย่ง RAM
+- **อ้างอิงผลลัพธ์:** [[02_Experiments/4_smart_dataloader_poc/experiment_summary|Exp 4 SmartDataLoader PoC]] และ [[01_Knowledge_Base/02_Notes/Advisor_Reset_Storyline|Advisor Reset Storyline]]
+- **Next Step:** นำเอกสาร `Advisor_Reset_Storyline.md` และกราฟ `Fig 1`–`Fig 2` เข้าพบอาจารย์ที่ปรึกษาเพื่อเล่า Research Journey ตั้งแต่จุดเริ่มต้นและขอเคาะล็อกขอบเขตวิทยานิพนธ์ (Scope Lock)

@@ -21,6 +21,8 @@ tags:
 
 ### Research Planning & Presentation
 
+- [[MVT_Thesis_Decision_and_Roadmap]] (การวิเคราะห์เปรียบเทียบแนวทาง A vs B แบบ Devil's Advocate และแผน Minimum Viable Thesis 8 สัปดาห์)
+- [[Advisor_Reset_Storyline]] (บทเล่า Research Journey ตั้งแต่ต้น + อัปเดตเปเปอร์ Auto-tuning 2023–2026 + ผล SmartDataLoader PoC สำหรับเสนออาจารย์เคาะหัวข้อ)
 - [[Thesis_Roadmap]] (แผนการดำเนินงานวิจัย 4 Phase: Baseline → Core Dev → Evaluation → Writing)
 - [[Presentation_Script]] (สคริปต์การพรีเซนต์เสนอหัวข้อวิทยานิพนธ์กับอาจารย์ที่ปรึกษา)
 

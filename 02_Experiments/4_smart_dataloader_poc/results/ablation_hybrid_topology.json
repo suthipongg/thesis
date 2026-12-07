@@ -1,0 +1,47 @@
+[
+  {
+    "policy": "4W Pinned P-Cores (1-Thr/Core, Ours)",
+    "label": "4W Pinned P-Cores\n(1-Thr/Core, Ours)",
+    "workers": 4,
+    "throughput": 337.7,
+    "wait_ms": 5.13,
+    "gpu_busy_pct": 94.7,
+    "peak_ram_mb": 809.7
+  },
+  {
+    "policy": "4W Unpinned OS (PyTorch Default)",
+    "label": "4W Unpinned OS\n(PyTorch Default)",
+    "workers": 4,
+    "throughput": 308.12,
+    "wait_ms": 19.76,
+    "gpu_busy_pct": 82.7,
+    "peak_ram_mb": 861.2
+  },
+  {
+    "policy": "6W Mixed Ring (4P + 2E Straggler)",
+    "label": "6W Mixed Ring\n(4P + 2E Straggler)",
+    "workers": 6,
+    "throughput": 293.85,
+    "wait_ms": 0.11,
+    "gpu_busy_pct": 99.9,
+    "peak_ram_mb": 1003.3
+  },
+  {
+    "policy": "4W Pinned E-Cores (Gracemont Only)",
+    "label": "4W Pinned E-Cores\n(Gracemont Only)",
+    "workers": 4,
+    "throughput": 220.24,
+    "wait_ms": 83.37,
+    "gpu_busy_pct": 52.2,
+    "peak_ram_mb": 887.8
+  },
+  {
+    "policy": "12W All Logical (os.cpu_count())",
+    "label": "12W All Logical\n(os.cpu_count())",
+    "workers": 12,
+    "throughput": 234.74,
+    "wait_ms": 0.08,
+    "gpu_busy_pct": 99.9,
+    "peak_ram_mb": 1678.9
+  }
+]

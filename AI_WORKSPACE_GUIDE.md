@@ -7,11 +7,11 @@
 ## 1. Project Context
 
 - **Domain:** Systems for Machine Learning / High-Performance Computing (HPC)
-- **Topic:** Proactive Memory-Aware Auto-Tuning Middleware for PyTorch DataLoader on Commodity Hardware
-- **Core Problem:** PyTorch DataLoader requires manual tuning of `num_workers` and `prefetch_factor`. Too few → GPU Starvation. Too many → Out-of-Memory (OOM) crash.
-- **Target Solution:** A Python Middleware (Drop-in Replacement) that proactively monitors RAM usage and jointly auto-tunes `num_workers` + `prefetch_factor` with a Safety Rollback mechanism.
-- **Key SOTA Baseline:** MinatoLoader (EuroSys '26) — tested on 512GB HPC only; does NOT proactively tune for RAM and has NOT been tested on Unified Memory (Apple Silicon).
-- **Research Positioning:** Local In-Node, Commodity HW (16-32GB), supporting both CUDA (discrete VRAM) and Apple MPS (Unified Memory).
+- **Topic:** Proactive Memory- and Topology-Aware Auto-Configuration Middleware for PyTorch DataLoader on Commodity Hardware
+- **Core Problem:** PyTorch DataLoader requires manual tuning of `num_workers` and `prefetch_factor`. Too few → GPU Starvation. Too many → Out-of-Memory (OOM) crash or Hybrid CPU E-Core Straggler degradation.
+- **Target Solution:** A Python Drop-in Middleware (`SmartDataLoader`) that auto-detects Hybrid P/E-Core topology, performs a single-pass Warmup Micro-Profile (`smaps_rollup` USS + IPC memory & fetch/GPU service times), jointly solves for `(num_workers, prefetch_factor)` under a strict RAM budget with P-Core Affinity, and guards execution via Epoch-Boundary Safety Rollback.
+- **Primary Baselines (Path A):** (1) PyTorch Default `W=0`, (2) Naive `os.cpu_count()`, (3) DLCache-style Rate-Matching ($\omega = t_{\text{fetch}}/t_{\text{gpu}}$), (4) `tf.data`-style Reactive Feedback Auto-Tuning, and (5) Plumber-style Static Homogeneous Resource Model. *(Note: MinatoLoader [EuroSys '26] addresses per-sample skew routing rather than parameter auto-configuration and is discussed in Chapter 2 / Exploratory Detour only, NOT as a primary experimental baseline.)*
+- **Research Positioning:** Local In-Node, Commodity HW (16–32GB RAM, Hybrid P/E-Core CPUs, Single CUDA GPU), zero dataset conversion, zero C++ recompilation.
 
 ## 2. Directory Structure & Rules
 
@@ -31,6 +31,8 @@ thesis/
 │   │   ├── Data_Pipeline_Bottlenecks_and_PyTorch_Limitations.md
 │   │   ├── MinatoLoader_Citation_and_Foundation_Analysis.md
 │   │   ├── AutoTuning_Taxonomy_and_Advisor_Feedback.md
+│   │   ├── MVT_Thesis_Decision_and_Roadmap.md ← Final Path A vs B MVT decision & 8-week plan
+│   │   ├── Advisor_Reset_Storyline.md  ← Complete Research Journey & PoC reset script for Advisor
 │   │   ├── Thesis_Roadmap.md        ← 4-Phase execution plan
 │   │   └── Presentation_Script.md  ← Advisor proposal presentation script
 │   └── 03_Papers_MD/               ← AI-readable Markdown copies of papers
@@ -40,12 +42,18 @@ thesis/
 │   ├── 1_train_discover/           ← Experiment 1: initial training discovery
 │   ├── 2_experiment_scaling/       ← Experiment 2: worker/throughput scaling
 │   │   └── experiment_summary.md   ← Analysis: OS Page Cache, GPU Starvation findings
-│   └── 3_minatoloader_baseline/    ← Experiment 3: MinatoLoader analysis & improvements
-│       ├── 3.1_light_baseline/     ← Light augmentation baseline
-│       ├── 3.2_heavy_comparison/   ← Heavy augmentation B1 (4W) vs B2 (8W)
-│       ├── 3.3_adaptive_scheduler/ ← C1 (Dynamic Worker Scheduler) & C2 (Adaptive P75)
-│       ├── 3.4_worker_scaling_sweep/ ← Dual-Perspective (Mode A vs B) + P/E-Core + Lock Contention
-│       └── 3.5_stateful_flag_routing/ ← Profile-Once Stateful Flag-Based Fast/Slow Routing (Ours)
+│   ├── 3_minatoloader_baseline/    ← Experiment 3: Exploratory detour on MinatoLoader (EuroSys '26)
+│   │   ├── 3.1_light_baseline/     ← Light augmentation baseline
+│   │   ├── 3.2_heavy_comparison/   ← Heavy augmentation B1 (4W) vs B2 (8W)
+│   │   ├── 3.3_adaptive_scheduler/ ← C1 (Dynamic Worker Scheduler) & C2 (Adaptive P75) -> proved mid-epoch Python spawn overhead
+│   │   ├── 3.4_worker_scaling_sweep/ ← Dual-Perspective (Mode A vs B) -> discovered Hybrid P/E-Core cliff & IPC Lock Contention
+│   │   ├── 3.5_stateful_flag_routing/ ← Profile-Once Stateful Flag-Based Fast/Slow Routing
+│   │   └── 3.6_dynamic_validation/ ← Progressive & Loss-Aware Dynamic Validation Scheduling
+│   └── 4_smart_dataloader_poc/     ← Experiment 4 (CORE THESIS PoC): SmartDataLoader vs 5 Auto-Tuning Baselines
+│       ├── smart_dataloader.py     ← Drop-in Topology- & Memory-Aware Middleware
+│       ├── run_poc_benchmark.py    ← Isolated 3-Scenario × 6-System Benchmark + Ablations
+│       ├── plot_poc_results.py     ← Publication dashboard generator
+│       └── experiment_summary.md   ← Complete empirical & mathematical summary
 │
 └── 03_Thesis_Draft/               ← Draft chapters of the master's thesis
 ```

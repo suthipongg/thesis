@@ -9,3 +9,5 @@ venv/
 .obsidian/workspace-mobile.json
 .obsidian/core-plugins-migration.json
 .obsidian/app.json
+
+__pycache__/

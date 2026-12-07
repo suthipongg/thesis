@@ -1,0 +1,78 @@
+{
+  "timeline": [
+    {
+      "epoch": 1,
+      "config": "W=2,P=1",
+      "budget_mb": 920.0,
+      "peak_ram_mb": 499.2,
+      "throughput": 13.71,
+      "gpu_busy_pct": 53.4
+    },
+    {
+      "epoch": 2,
+      "config": "W=3,P=1",
+      "budget_mb": 920.0,
+      "peak_ram_mb": 557.5,
+      "throughput": 17.43,
+      "gpu_busy_pct": 83.7
+    },
+    {
+      "epoch": 3,
+      "config": "W=3,P=1",
+      "budget_mb": 920.0,
+      "peak_ram_mb": 604.7,
+      "throughput": 17.15,
+      "gpu_busy_pct": 82.4
+    },
+    {
+      "epoch": 4,
+      "config": "W=3,P=1",
+      "budget_mb": 490.0,
+      "peak_ram_mb": 600.9,
+      "throughput": 19.0,
+      "gpu_busy_pct": 90.8
+    },
+    {
+      "epoch": 5,
+      "config": "W=1,P=2",
+      "budget_mb": 490.0,
+      "peak_ram_mb": 398.5,
+      "throughput": 10.66,
+      "gpu_busy_pct": 34.3
+    },
+    {
+      "epoch": 6,
+      "config": "W=1,P=2",
+      "budget_mb": 490.0,
+      "peak_ram_mb": 399.4,
+      "throughput": 11.05,
+      "gpu_busy_pct": 33.3
+    }
+  ],
+  "decisions": [
+    {
+      "epoch": 1,
+      "num_workers": 3,
+      "prefetch_factor": 1,
+      "reason": "Saturated GPU in P-Core Safe Zone (omega=2.52 -> W*=3<=4P, P*=1)",
+      "t_fetch_ms": 175.35,
+      "t_gpu_ms": 79.93,
+      "m_worker_uss_mb": 129.8,
+      "m_batch_mb": 81.0,
+      "predicted_ram_mb": 869.5,
+      "ram_budget_mb": 920.0
+    },
+    {
+      "epoch": 4,
+      "num_workers": 1,
+      "prefetch_factor": 2,
+      "reason": "RAM Guard Triggered (514MB > 490MB Budget) -> Re-solved (3, 1) -> (1, 2)",
+      "t_fetch_ms": 0.0,
+      "t_gpu_ms": 0.0,
+      "m_worker_uss_mb": 0.0,
+      "m_batch_mb": 0.0,
+      "predicted_ram_mb": 0.0,
+      "ram_budget_mb": 490.0
+    }
+  ]
+}
