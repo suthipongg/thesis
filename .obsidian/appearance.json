@@ -1,4 +1,7 @@
 {
-  "theme": "system",
-  "accentColor": "#8a5cf5"
+  "theme": "obsidian",
+  "accentColor": "#8a5cf5",
+  "showRibbon": true,
+  "cssTheme": "Obsidian Nord",
+  "baseFontSizeAction": false
 }

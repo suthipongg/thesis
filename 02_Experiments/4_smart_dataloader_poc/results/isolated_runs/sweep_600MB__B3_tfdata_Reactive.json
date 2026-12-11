@@ -1,0 +1,35 @@
+{
+  "system": "B3_tfdata_Reactive",
+  "oom": true,
+  "steady_throughput": 0.0,
+  "total_time_sec": 0.0,
+  "steady_gpu_busy_pct": 0.0,
+  "steady_wait_ms": 0.0,
+  "steady_gpu_ms": 0.0,
+  "peak_ram_mb": 930.2,
+  "final_config": "W=4,P=2",
+  "epochs": [
+    {
+      "throughput": 13.3,
+      "epoch_sec": 3.609,
+      "avg_wait_ms": 83.99,
+      "avg_gpu_ms": 27.48,
+      "gpu_busy_pct": 24.7,
+      "peak_ram_mb": 314.3,
+      "batches": 24,
+      "epoch": 1,
+      "config": "W=1,P=2"
+    },
+    {
+      "throughput": 23.29,
+      "epoch_sec": 2.061,
+      "avg_wait_ms": 16.69,
+      "avg_gpu_ms": 26.06,
+      "gpu_busy_pct": 61.0,
+      "peak_ram_mb": 462.3,
+      "batches": 24,
+      "epoch": 2,
+      "config": "W=2,P=2"
+    }
+  ]
+}

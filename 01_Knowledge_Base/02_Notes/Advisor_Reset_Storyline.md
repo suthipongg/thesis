@@ -57,15 +57,23 @@ flowchart LR
 
 ## 📚 ส่วนที่ 2: งานวิจัยสาย Auto-Tuning โดยตรง (2021–2026) และช่องว่างวิจัย (Research Gap)
 
-เราคัดเฉพาะงานวิจัยชั้นนำที่แก้โจทย์ **การปรับตั้งค่าพารามิเตอร์ / ทรัพยากรของ Data Pipeline** โดยตรง (ตัดงานคนละโจทย์อย่าง MinatoLoader ออกจากการเทียบหลัก):
+เราคัดเฉพาะ **6 ระบบหลักที่ใกล้โจทย์ Single-Node Auto-Tuning / Data Loading ที่สุด** มาเทียบเชิงคุณสมบัติในตารางหลัก (ทุกฉบับมี PDF เก็บไว้พร้อมอ้างอิงใน `01_Knowledge_Base/01_Papers/` และตัด MinatoLoader ออกจากการเทียบหลักเพราะแก้คนละโจทย์):
 
-| งานวิจัย / ระบบ (ปี) | กลไกการจูนหลัก | จุดอ่อนเมื่อนำมาใช้กับ PyTorch บน Commodity Hardware (16–32GB RAM, Hybrid CPU) |
-|---|---|---|
-| **1. `tf.data AUTOTUNE`**<br>*(Murray et al., Google — [PVLDB 2021](https://www.vldb.org/pvldb/vol14/p2145-murray.pdf))* | Gradient Descent บนแบบจำลองคิว M/M/1/k ปรับ C++ Threads & Buffer แบบ Reactive | ผูกติดกับ C++ Graph ของ TensorFlow; ปรับตาม Latency ย้อนหลังโดย **ไม่พยากรณ์เพดาน Host RAM ล่วงหน้า** จึงเสี่ยงเกิด OOM เมื่อข้อมูลก้อนใหญ่ |
-| **2. `Plumber`**<br>*(Kuchnik et al., CMU/ETH — [MLSys 2022](https://arxiv.org/abs/2111.04131))* | ใช้ Linear Programming (LP) วิเคราะห์คอขวดและจัดสรร CPU/RAM แบบ Static | สมมติว่า **ทุกคอร์ของ CPU แรงเท่ากัน (Homogeneous Cores)** ไม่รู้จัก P-Core/E-Core Affinity และเป็นการจูน Static ที่ไม่มี Runtime Safety Rollback เมื่อเครื่องมีโปรเซสอื่นแย่ง RAM |
-| **3. `DPT (Dataloader Parameter Tuner)`**<br>*(Park et al., Korea Univ. — [arXiv:2210.05244](https://arxiv.org/abs/2210.05244))* | ค้นหาคู่ `(num_workers, prefetch_factor)` ของ PyTorch ด้วย **Grid Search** | **เสียเวลาค้นหามหาศาล** (ต้องรันทดลองหลายคู่ค่า) และระหว่างกวาด Grid Search ไปเจอค่า `(W, P)` สูงๆ จะ **ทำเครื่อง RAM 16GB แครช OOM คาการค้นหา!** |
-| **4. `DLCache (Adaptive Worker Loader)`**<br>*(Wang et al., Vanderbilt — [ISORC 2023](https://www.dre.vanderbilt.edu/~gokhale/WWW/papers/ISORC23_DLCache.pdf))* | คำนวณจำนวน Worker จากอัตราส่วน Rate-Matching $\omega = \lceil t_{\text{fetch}} / t_{\text{req}} \rceil$ | จูนเฉพาะ `num_workers` (**ไม่ได้จูนร่วมกับ `prefetch_factor`**), ไม่แยกแยะ P-Core/E-Core, และออกแบบผูกกับ ZeroMQ/NFS Remote Cache |
-| **5. `Cedar` & `SPDL`**<br>*(Stanford [PVLDB 2024](https://arxiv.org/abs/2401.08895); Meta [arXiv:2504.20067](https://arxiv.org/abs/2504.20067), 2025)* | `Cedar` จัดกราฟ Offloading; `SPDL` เปลี่ยนไปใช้ Python 3.13t Free-Threading ลด RAM | **ไม่ใช่ Drop-in กับ PyTorch DataLoader เดิม** (บังคับผู้ใช้รื้อเขียน Pipeline ใหม่ตาม API เฉพาะ หรือต้องย้ายไปรัน Python 3.13t experimental และไม่มี Auto-tuner ปรับค่าตามความเร็ว GPU) |
+| งานวิจัย / ระบบ (ปี) | PyTorch Drop-in | Joint `(W, P)` | Proactive RAM Budget (0 OOM) | Hybrid P/E-Core | Runtime Guard | จุดอ่อนหลัก และบทบาทในวิทยานิพนธ์ |
+|---|:---:|:---:|:---:|:---:|:---:|---|
+| **1. `tf.data AUTOTUNE`**<br>*(Google — [PVLDB '21](https://www.vldb.org/pvldb/vol14/p2145-murray.pdf), 169 cites)* | ✗ *(TF C++)* | ✓ *(Threads + Buf)* | ✗ *(Reactive)* | ✗ | ✗ | Gradient Descent บนคิว M/M/1/k; ไม่คุมเพดาน Host RAM ล่วงหน้า **→ Baseline `B3` (Reactive Step-Tuner)** |
+| **2. `Plumber`**<br>*(CMU/ETH — [MLSys '22](https://arxiv.org/abs/2111.04131), 41 cites)* | ✗ *(TF/Annot.)* | ✗ *(W / Cache)* | △ *(Static LP)* | ✗ | ✗ | Linear Programming สมมติทุกคอร์แรงเท่ากัน ไม่มี Runtime Guard **→ Baseline `B4` (Static LP Model)** |
+| **3. `DPT`**<br>*(Korea Univ. — [arXiv:2210.05244](https://arxiv.org/abs/2210.05244), '22)* | ✓ | ✓ *(Grid Search)* | ✗ *(แครชตอนกวาด)* | ✗ | ✗ | กวาด Grid Search หลายรอบช้าและเสี่ยงแครช OOM บนเครื่อง 16GB **→ Ch. 2 (+ ตัวเลือกเสริมเทียบ Search Overhead ใน Ch. 4)** |
+| **4. `DLCache`**<br>*(Vanderbilt — [ISORC '23](https://www.dre.vanderbilt.edu/~gokhale/WWW/papers/ISORC23_DLCache.pdf), 4 cites)* | △ *(ZeroMQ/NFS)* | ✗ *(เฉพาะ W)* | ✗ | ✗ | ✗ | Rate-Matching $\omega=\lceil t_{\text{fetch}}/t_{\text{req}}\rceil$ ไม่จูน `P` ไม่ดู RAM **→ Baseline `B2` (Rate-Matching)** |
+| **5. `cedar`**<br>*(Stanford — [PVLDB '24](https://arxiv.org/abs/2401.08895), 23 cites)* | ✗ *(DSL ใหม่)* | △ *(Graph Opt)* | △ *(Offload)* | ✗ | ✗ | ต้องเขียน Pipeline ใหม่ด้วย API ของ `cedar` ไม่ใช่ Drop-in **→ เทียบเชิงคุณสมบัติใน Ch. 2** |
+| **6. `SPDL`**<br>*(Meta — [arXiv:2504.20067](https://arxiv.org/abs/2504.20067), '25–'26)* | ✗ *(API ใหม่)* | ✗ *(Manual)* | △ *(ลด RAM ด้วย Thread)* | ✗ | ✗ | ใช้ Thread-pool/Python 3.13t แทน Multiprocessing แต่ไม่มี Auto-tuner **→ เทียบเชิงคุณสมบัติใน Ch. 2** |
+| **★ `SmartDataLoader` (Ours)** | **✓ (1 บรรทัด)** | **✓ `(W*, P*)`** | **✓ (`smaps_rollup`)** | **✓ (P-Core Pin)** | **✓ (Epoch Guard)** | **One-shot Warmup 10 Batches · ไม่รื้อโค้ด · 0 OOM บน Commodity HW** |
+
+### 🔎 สรุปภาพรวม Forward Citations ปี 2025–2026 (เช็กจาก OpenAlex ถึง พ.ย. 2026)
+งานวิจัยรุ่นใหม่ที่อ้างอิงต่อจาก 6 ระบบข้างบนแตกออกเป็น 3 กลุ่ม ซึ่ง **ยังไม่มีงานใดแก้โจทย์ Drop-in Commodity Auto-Configuration ของเรา** *(อ่านรายละเอียดทีละเปเปอร์ได้ที่ [[01_Knowledge_Base/02_Notes/Core_Baselines_and_2026_Deep_Dive|Core_Baselines_and_2026_Deep_Dive]])*:
+1. **งานสำรวจที่ยืนยันว่าปัญหาเรายังไม่ถูกแก้ (อ้างในบทที่ 1):** `Anatomy of a Data Pipeline` ([arXiv:2611.37532](https://doi.org/10.48550/arxiv.2611.37532), พ.ย. '26) และ `CoDL` ([ACM HPDC '26](https://doi.org/10.1145/3806645.3816128)) ยืนยันว่า Data Stalls กินเวลาเทรน **50–85%** โดย CoDL พิสูจน์ว่า DataLoader Workers แย่ง CPU ของ GPU-launch thread จน CUDA API ช้าลง `3.3×` (และระบุชัดว่าเป็น *Diagnosis, not mitigation*)
+2. **งาน Autotuning / Prediction คนละข้อจำกัด:** `SysPilot` ([arXiv:2611.06078](https://doi.org/10.48550/arxiv.2611.06078), พ.ย. '26 — ต้องเขียน *Library Performance Contracts*) และ `AIRE` ([IEEE ICE/ITMC '26](https://doi.org/10.1109/ice/itmc69012.2026.11814881) — เทรน Random Forest แบบ Offline สำหรับ Tabular และพบเองว่าทำนาย RAM ข้าม Dataset พัง `R²=0.145`)
+3. **งานสเกล Cluster / Multi-Job (คนละโจทย์กับ Single-Node Commodity):** `TensorSocket` ([ACM SIGMOD '25](https://doi.org/10.1145/3749185)) / `Seneca` ([arXiv:2511.13724](https://doi.org/10.48550/arxiv.2511.13724)) เน้นแชร์ DataLoader/Cache ข้ามหลายจ็อบพร้อมกัน (HPO/NAS) ส่วน `DataHelix` ([arXiv:2611.09411](https://doi.org/10.48550/arxiv.2611.09411), พ.ย. '26) และ `MegaScale-Data` ([ACM '26](https://doi.org/10.1145/3767295.3803568)) เป็น Distributed Data Plane บนคลัสเตอร์ใหญ่
 
 ### 🎯 สรุป Research Gap ที่คมและชัดเจนที่สุดของวิทยานิพนธ์นี้
 > **ยังไม่มีระบบ Auto-Configuration แบบ Python Drop-in สำหรับ PyTorch DataLoader ที่สามารถ (1) ประเมินการใช้หน่วยความจำจริงระดับโพรเซส (`USS + IPC Shared Memory`) เพื่อจูนคู่ `(num_workers, prefetch_factor)` ร่วมกันภายใต้เพดาน RAM อย่างปลอดภัยในรอบเดียวโดยไม่ต้องทำ Grid Search, (2) รู้จักโครงสร้างซีพียูแบบ Hybrid (P-Core vs E-Core) พร้อมผูก Core Affinity อัตโนมัติเพื่อหลีกเลี่ยงคอขวด Round-Robin Straggler, และ (3) มีกลไก Epoch-Boundary Safety Rollback รับมือภาวะ RAM ตึงหรือความเร็วถดถอยบนคอมพิวเตอร์ทั่วไป**
@@ -79,20 +87,19 @@ flowchart LR
 1. **Hybrid CPU Topology & RAM Inspector (`< 5 ms` ก่อนเริ่ม Epoch 1):**
    - อ่าน `/sys/devices/system/cpu/cpu*/cpufreq/cpuinfo_max_freq` และ `topology/core_id` แยกคอร์จริงเป็นกลุ่ม **P-Cores ($C_P$)** และ **E-Cores ($C_E$)** อัตโนมัติ (เช่น บนเครื่องทดสอบตรวจพบ `4 P-Cores @ 4400 MHz` + `4 E-Cores @ 3100 MHz`)
    - กำหนดงบหน่วยความจำปลอดภัย $M_{\text{budget}} = \gamma \cdot M_{\text{avail}}$
-2. **Zero-Hook Warmup Micro-Profiler (รันแค่ 10–20 Batches แรกของ Epoch 1 ที่ค่าปลอดภัย $W_0=2, P_0=1$ บน P-Cores):**
-   - วัดเวลาเตรียมข้อมูลต่อ Batch ต่อ 1 Worker ($t_{\text{fetch}}$) และเวลาประมวลผลของ GPU ต่อ Batch ($t_{\text{gpu}}$)
-   - อ่าน `/proc/<pid>/smaps_rollup` ของทุก Worker Processes เพื่อสกัด **Unique Set Size (`USS = Private_Clean + Private_Dirty`)** และ **IPC Shared Memory (`Pss_Shmem`)** — ทำให้ไม่นับซ้ำหน้าหน่วยความจำที่แชร์ร่วมกันจากการ `fork()` ของ Linux! ได้โมเดลพยากรณ์แรมที่แม่นยำสูง (คลาดเคลื่อนเพียง ~1.3% บน 3D KiTS19):
-     $$\widehat{M}(W, P) = 1.10 \cdot W \cdot \Big(m_{\text{worker\_base}} + (P + 0.65) \cdot m_{\text{batch\_eff}}\Big)$$
-3. **Joint Constrained Rate-Matching & Straggler-Ring Solver:**
-   - คำนวณอัตราส่วนความต้องการขนาน $\omega = 1.15 \cdot \dfrac{t_{\text{fetch}}}{t_{\text{gpu}}}$
-   - จำลองอัตราการป้อนข้อมูลของวง Round-Robin บนซีพียูไฮบริด (เมื่อ $W > C_P$ ความเร็วทั้งวงจะถูกจำกัดด้วย E-Core ที่มีอัตราส่วนความเร็ว $\eta_E = \frac{f_E}{f_P}\gamma_{\text{ipc}} \approx 0.56$):
-     $$S_{\text{eff}}(W) = \begin{cases} W - 0.02(W-1), & 1 \le W \le C_P \\ \eta_E \cdot W - 0.05(W - C_P)^{1.5}, & W > C_P \end{cases}$$
-   - เลือกคู่ $(W^*, P^*)$ ภายใต้เงื่อนไขบังคับ $\widehat{M}(W, P) \le M_{\text{budget}}$:
-     - **กรณี Compute-Bound ($\omega \le C_P$):** เลือก $W^*$ **น้อยที่สุด** ที่ทำให้ $S_{\text{eff}}(W^*) \ge \omega$ (ประหยัด RAM และ CPU สูงสุดโดย GPU ยังทำงานเต็ม!)
-     - **กรณี Data-Bound / Memory-Constrained:** หากงบ RAM ตึง ระบบจะ **ลด $P^* \to 1$ ก่อน** เพื่อให้คงจำนวน P-Core Workers $W^*$ ไว้ได้สูงสุดโดยไม่เกิด OOM พร้อมสั่ง `os.sched_setaffinity` ล็อก Worker ให้อยู่บน P-Cores และจำกัด `OMP_NUM_THREADS=1`
-4. **Epoch-Boundary Reconfiguration & Two-Tier Safety Guard:**
-   - เปลี่ยนค่าเฉพาะตอนขึ้น Epoch ใหม่ (ไร้ Mid-epoch respawn overhead)
-   - หากระหว่างรันพบ $M_{\text{live}} > 0.90 \cdot M_{\text{budget}}$ (เช่น มีโปรแกรมอื่นในเครื่องแย่ง RAM กะทันหัน) ระบบจะลด $(P, W)$ ลงอัตโนมัติในรอบถัดไป และหากความเร็วหลังปรับลดลงเกิน 5% จะ **Rollback** กลับค่าที่ดีที่สุดก่อนหน้าทันที
+2. **Zero-Hook Warmup Micro-Profiler (รันแค่ 10 Batches แรกของ Epoch 1 ที่ค่าปลอดภัยต่ำสุด $W_0=1, P_0=1$ บน P-Core):**
+   - วัดเวลาเตรียมข้อมูลต่อ Batch ของ 1 Worker ($t_{\text{fetch}}$) และเวลา GPU ต่อ Batch ($t_{\text{gpu}}$)
+   - อ่าน `/proc/<pid>/smaps_rollup` แยก **Unique Set Size ของ Worker (`m_uss`)** ออกจาก **IPC Shared Memory (`Pss_Shmem`)** และวัดขนาด Tensor จริงต่อ Batch (`m_batch`) — ได้สมการ Producer-Consumer Queue แบบ **First-Principles ไร้ Magic Numbers** ($P$ queued + $1$ in-flight batch ต่อ Worker):
+     $$\widehat{M}(W, P) = M_{\text{shm,0}} + W \cdot m_{\text{uss}} + W \cdot (P + 1) \cdot m_{\text{batch}} \le (1 - \epsilon) M_{\text{budget}}$$
+     โดย $M_{\text{shm,0}} = \max(0, \text{Pss\_Shmem}_0 - 2 m_{\text{batch}})$ คือฐาน IPC ของ CUDA/Runtime และ $\epsilon = 0.10$ คือ Safety Headroom
+3. **1-Core Closed-Form Solver บน Fast Physical Cores ($W \in \{1..C_{\text{fast}}\}, P \in \{1, 2\}$):**
+   - จำกัด Worker Pool เฉพาะ Fast Physical Cores $C_{\text{fast}}$ ($= C_P$ บน Hybrid CPU เพื่อตัด Round-Robin E-Core Straggler และแยก OS noise ออกไปที่ E-Cores; $= C_{\text{phys}}$ บน Homogeneous Server) พร้อมผูก `1 Worker/Core` + `OMP_NUM_THREADS=1`
+   - คำนวณความต้องการขนานตรงตัว $W_{\text{req}} = \lceil t_{\text{fetch}} / t_{\text{gpu}} \rceil$:
+     - **กรณี Compute-Bound ($\exists W \ge W_{\text{req}}$ ใต้งบ RAM):** เลือก $W^*$ **น้อยที่สุด** (ประหยัด RAM สูงสุดโดย GPU อิ่มตัว), Tie-break ด้วย $P^*$ สูงกว่า
+     - **กรณี Data-Bound / RAM ตึง:** เลือก $W^*$ **มากที่สุด** ที่เข้าใต้งบ, Tie-break ด้วย $P^*$ สูงกว่า (ระบบลด $P: 2 \to 1$ อัตโนมัติเพื่อคง $W^*$ ไว้โดยไม่ OOM)
+4. **Epoch-Boundary Re-Solve (เรียกใช้สมการแกนหลักตัวเดิม):**
+   - เปลี่ยนค่าเฉพาะตอนขึ้น Epoch ใหม่ (ไร้ Mid-epoch respawn overhead) และถอด Proxy ออก 100% ตั้งแต่ Epoch 2+
+   - หากที่รอยต่อ Epoch พบว่า RAM จริงเกินงบ (หรือ `psutil.virtual_memory().available` หดลงจากโปรเซสอื่น) ระบบจะเรียกสมการแกนหลักตัวเดิมคำนวณ `(W*, P*)` ใหม่ทันทีใน 1 รอบ
 
 ---
 
@@ -100,16 +107,16 @@ flowchart LR
 
 > **รายละเอียดโค้ดและกราฟฉบับเต็ม:** [[02_Experiments/4_smart_dataloader_poc/experiment_summary|Exp 4: SmartDataLoader PoC]] (`Intel i5-12450HX 4P+4E`, `16GB RAM`, `RTX 3050 6GB`, Subprocess Isolation 100%)
 
-### สรุปผลเปรียบเทียบ `SmartDataLoader` กับ 5 Baselines บน 3 สถานการณ์ที่ค่า Optimal ต่างกันชัดเจน
+### สรุปผลเปรียบเทียบ `SmartDataLoader` (1-Core First-Principles) กับ 5 Baselines (`3 Interleaved Repeats, mean ± std`)
 
-| สถานการณ์ทดสอบ | `B0: Default` `(W=0)` | `B1: Naive` `(CPU=12, P=2)` | `B2: DLCache` `(Rate, P=2)` | `B3: tf.data` `(Reactive, P=2)` | `B4: Plumber` `(Static LP, P=2)` | **`Ours: SmartDataLoader`** | ข้อสรุปชี้ขาด (Key Takeaway) |
+| สถานการณ์ทดสอบ | `B0: Default` `(W=0)` | `B1: Naive` `(CPU=12, P=2)` | `B2: DLCache` `(Rate, P=2)` | `B3: tf.data` `(Reactive, P=2)` | `B4: Plumber` *(Fair W=1 Probe, P=2)* | **`Ours: SmartDataLoader`** | ข้อสรุปชี้ขาด (Key Takeaway) |
 |---|---|---|---|---|---|---|---|
-| **S1: 2D Data-Bound**<br>`MobileNetV3 + Heavy Aug`<br>*(งบ RAM 1,400 MB)* | `87.6 img/s`<br>(76 MB) | **✖ OOM!**<br>(1,616 MB) | `303.1 img/s`<br>`(W=4,P=2)`<br>(637 MB) | `292.7 img/s`<br>`(W=4,P=2)`<br>(676 MB) | `288.9 img/s`<br>`(W=4,P=2)`<br>(743 MB) | **`348.8 img/s`** 🏆<br>**`(W*=4,P*=2)`**<br>**(614 MB)** | **เร็วที่สุดอันดับ 1 (+15% ถึง +21% เหนือ Auto-tuners อื่น และ 4.0× เหนือ Default)** เพราะล็อก 4 Workers บน P-Cores + จำกัด `OMP_NUM_THREADS=1` |
-| **S2: 2D Compute-Bound**<br>`ResNet-50 + Light Aug`<br>*(งบ RAM 1,400 MB)* | `35.1 img/s`<br>(28 MB) | `36.5 img/s`<br>**(746 MB!)** | `39.9 img/s`<br>`(W=2,P=2)`<br>(130 MB) | `39.4 img/s`<br>`(W=1,P=2)`<br>(85 MB) | `43.2 img/s`<br>`(W=2,P=2)`<br>(155 MB) | **`39.5 img/s`**<br>**`(W*=1,P*=2)`**<br>**(117 MB, GPU 99.3%)** 🏆 | **ตรวจพบ $\omega=0.13$ จึงลดเหลือ `W*=1` อัตโนมัติ** เลี้ยง GPU เต็ม 99.3% โดย **ประหยัด RAM ไปถึง 84.3% (6.4×)** เทียบกับ `B1` |
-| **S3: 3D Medical High-RAM**<br>`KiTS19 3-Window 3D-UNet`<br>*(งบ RAM ตึง 600 MB)* | `7.68 vol/s`<br>(108 MB) | **✖ OOM!**<br>(864 MB) | **✖ OOM!**<br>`(W=2,P=2)`<br>(622 MB) | **✖ OOM!**<br>`(W=4,P=2)`<br>(607 MB) | **✖ OOM!**<br>`(W=2,P=2)`<br>(661 MB) | **`17.46 vol/s`** 🏆<br>**`(W*=2,P*=1)`**<br>**(590 MB ≤ 600 MB)** | **เป็นระบบ Multi-worker ตัวเดียวที่รอด OOM!** เพราะยอมลด `P: 2→1` เพื่อเก็บ `W*=2` ไว้ (พยากรณ์ 582 MB vs จริง 590 MB) **เร็วกว่า B0 ถึง 2.27×** |
+| **S1: 2D Data-Bound**<br>`Imagenette2-320 · MobileNetV3`<br>*(งบ RAM 1,400 MB)* | `144.9 ± 3.7 img/s`<br>(76 MB) | **✖ OOM (3/3)**<br>(1,647 MB) | `418.1 ± 16.8 img/s`<br>`(W=6,P=2)`<br>(1,119 MB) | `405.3 ± 14.8 img/s`<br>`(W=6,P=2)`<br>(1,030 MB) | **✖ OOM (2/3)**<br>`(W=8,P=2)`<br>(1,434 MB) | **`416.3 ± 9.3 img/s`**<br>**`(W*=4,P*=2)`**<br>**(787 ± 21 MB, 0/3 OOM)** | **ความเร็วเทียบเท่าจุดสูงสุด (`B2`) แต่นิ่งกว่าและประหยัด RAM 24–30%** โดย `0/3 OOM` (ขณะ `B1, B4` แครช) |
+| **S2: 2D Compute-Bound**<br>`Imagenette2-320 · ResNet-50`<br>*(งบ RAM 1,400 MB)* | `72.4 ± 0.3 img/s`<br>(28 MB) | `70.2 ± 0.1 img/s`<br>**(782 MB)** | `82.5 ± 0.2 img/s`<br>`(W=2,P=2)`<br>(169 MB) | `81.6 ± 0.1 img/s`<br>`(W=1,P=2)`<br>(103 MB) | `79.4 ± 0.2 img/s`<br>`(W=2,P=2)`<br>(172 MB) | **`81.2 ± 0.2 img/s`**<br>**`(W*=1,P*=2)`**<br>**(115 ± 7 MB, GPU 98.7%)** | **ลดเหลือ `W*=1` ครบ 3/3 รอบ ประหยัด RAM 85.3% (`6.8×`) เทียบ `B1` และ 33% เทียบ `B4`** |
+| **S3: 3D Medical High-RAM**<br>`KiTS19 3-Window 3D-UNet`<br>*(งบ RAM ตึง 600 MB)* | `11.00 ± 0.69 v/s`<br>(108 MB) | **✖ OOM (3/3)**<br>(2,215 MB) | **✖ OOM (3/3)**<br>`(W=2,P=2)`<br>(764 MB) | **✖ OOM (3/3)**<br>`(W=4,P=2)`<br>(1,099 MB) | `13.60 ± 0.41 v/s`<br>`(W=1,P=2)`<br>**⚠ OOM 1/3** (311 MB) | **`22.38 ± 0.20 v/s`**<br>**`(W*=2,P*=1)`**<br>**(508 ± 26 MB, 0/3 OOM)** | **เร็วกว่า `B4` ที่รอดแบบแฟร์ถึง `+64.6%` และเร็วกว่า `B0` `2.03×`** เพราะลด `P: 2→1` เพื่อคง `W*=2` ไว้ และรอด `0 OOM` ครบทั้ง Sweep `500–950 MB` |
 
 ### ผล Ablation ยืนยันสมมติฐานทางวิศวกรรมทั้ง 2 ข้อ
-1. **Ablation A (Hybrid P-Core Affinity vs E-Core Straggler):** การผูก `4W Pinned P-Cores` ทำได้ **`337.7 img/s` (`Wait 5.1 ms`)** ชนะ `4W Unpinned OS` (`308.1 img/s`, `Wait 19.8 ms`), ชนะ `6W Mixed 4P+2E` (`293.9 img/s` — เพิ่ม Worker ไปติด E-Core แล้วช้าลงจริง!), และชนะ `12W os.cpu_count()` (`234.7 img/s`, เปลือง RAM `1,679 MB`)
+1. **Ablation A (แยก `OMP=1` vs Hybrid P-Core Pinning บน `Imagenette2-320`):** `4W Pinned P-Cores (OMP=1, Ours)` ทำได้ **`522.4 img/s` (`Wait 4.1 ms`)** ชนะ `4W Unpinned OS (OMP=1 Only)` (`469.5 img/s`, `Wait 15.2 ms`, ช้ากว่า `-10.1%` — พิสูจน์ชัดว่าผลชนะมาจาก P-Core Pinning จริงไม่ใช่แค่ `OMP=1`!), ชนะ `6W Mixed 4P+2E` (`413.9 img/s`, ช้าลง `-20.8%`, RAM `1,153 MB`), และชนะ `12W os.cpu_count()` (`314.4 img/s`, RAM `1,708 MB`)
 2. **Ablation B (Dynamic Memory-Spike Safety Guard):** เมื่อจำลองโปรแกรมอื่นแย่ง RAM กลางคันจนงบลดจาก `920 → 490 MB` ที่ Epoch 4 ระบบตรวจจับและปรับลดจาก `(W=3, P=1)` (`601 MB`) ลงมาเป็น `(W=1, P=2)` ที่รอยต่อ Epoch ทันที กดการใช้ RAM เหลือ **`398 MB < 490 MB`** ใน Epoch 5–6 โดยไม่เกิด OOM Crash!
 
 ---

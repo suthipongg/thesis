@@ -8,7 +8,6 @@ aliases:
   - Data_Pipeline_Bottlenecks
 date: 2026-07-09
 ---
-
 # 📚 Literature Review: Data Pipeline Bottlenecks & PyTorch Limitations
 
 จากการทบทวนวรรณกรรม 4 ฉบับล่าสุดและการวิเคราะห์เชิงลึกเกี่ยวกับสถาปัตยกรรมของ PyTorch ได้ข้อสรุปที่สำคัญต่อ [[/01_Research_Idea|โครงร่างวิทยานิพนธ์]] ดังนี้

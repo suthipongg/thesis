@@ -1,47 +1,56 @@
 [
   {
-    "policy": "4W Pinned P-Cores (1-Thr/Core, Ours)",
-    "label": "4W Pinned P-Cores\n(1-Thr/Core, Ours)",
+    "policy": "4W Pinned P-Cores (OMP=1, Ours)",
+    "label": "4W Pinned P-Cores\n(OMP=1, Ours)",
     "workers": 4,
-    "throughput": 337.7,
-    "wait_ms": 5.13,
-    "gpu_busy_pct": 94.7,
-    "peak_ram_mb": 809.7
+    "throughput": 522.38,
+    "wait_ms": 4.08,
+    "gpu_busy_pct": 91.0,
+    "peak_ram_mb": 785.6
+  },
+  {
+    "policy": "4W Unpinned OS (OMP=1 Only)",
+    "label": "4W Unpinned OS\n(OMP=1 Only)",
+    "workers": 4,
+    "throughput": 469.54,
+    "wait_ms": 15.22,
+    "gpu_busy_pct": 72.5,
+    "peak_ram_mb": 788.0
   },
   {
     "policy": "4W Unpinned OS (PyTorch Default)",
     "label": "4W Unpinned OS\n(PyTorch Default)",
     "workers": 4,
-    "throughput": 308.12,
-    "wait_ms": 19.76,
-    "gpu_busy_pct": 82.7,
-    "peak_ram_mb": 861.2
+    "throughput": 484.21,
+    "wait_ms": 9.15,
+    "gpu_busy_pct": 84.2,
+    "peak_ram_mb": 817.6
   },
   {
-    "policy": "6W Mixed Ring (4P + 2E Straggler)",
-    "label": "6W Mixed Ring\n(4P + 2E Straggler)",
+    "policy": "6W Mixed Ring (4P+2E, OMP=1)",
+    "label": "6W Mixed Ring\n(4P+2E, OMP=1)",
     "workers": 6,
-    "throughput": 293.85,
-    "wait_ms": 0.11,
-    "gpu_busy_pct": 99.9,
-    "peak_ram_mb": 1003.3
+    "throughput": 413.93,
+    "wait_ms": 0.08,
+    "gpu_busy_pct": 99.8,
+    "peak_ram_mb": 1152.6
   },
   {
-    "policy": "4W Pinned E-Cores (Gracemont Only)",
-    "label": "4W Pinned E-Cores\n(Gracemont Only)",
+    "policy": "4W Pinned E-Cores (OMP=1)",
+    "label": "4W Pinned E-Cores\n(OMP=1)",
     "workers": 4,
-    "throughput": 220.24,
-    "wait_ms": 83.37,
-    "gpu_busy_pct": 52.2,
-    "peak_ram_mb": 887.8
+    "throughput": 280.56,
+    "wait_ms": 89.19,
+    "gpu_busy_pct": 31.0,
+    "peak_ram_mb": 867.6
   },
   {
     "policy": "12W All Logical (os.cpu_count())",
     "label": "12W All Logical\n(os.cpu_count())",
     "workers": 12,
-    "throughput": 234.74,
-    "wait_ms": 0.08,
+    "throughput": 314.38,
+    "wait_ms": 0.05,
     "gpu_busy_pct": 99.9,
-    "peak_ram_mb": 1678.9
+    "peak_ram_mb": 1707.9
   }
 ]

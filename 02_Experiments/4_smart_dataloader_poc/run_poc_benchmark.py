@@ -48,9 +48,9 @@ from smart_dataloader import (
 )
 
 KITS_DIR = Path("/home/mew/Desktop/mew/study/Master degree/thesis/00_datasets/kits19_preproc")
+IMAGENETTE_DIR = Path("/home/mew/Desktop/mew/study/Master degree/thesis/00_datasets/imagenette2-320/train")
 RES_DIR = SCRIPT_DIR / "results"
 TMP_DIR = RES_DIR / "isolated_runs"
-JPEG_DIR = RES_DIR / "synthetic_jpegs"
 RES_DIR.mkdir(parents=True, exist_ok=True)
 TMP_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -59,26 +59,29 @@ TMP_DIR.mkdir(parents=True, exist_ok=True)
 # Datasets & Models
 # ---------------------------------------------------------------------------
 
-def ensure_real_jpegs(num_images: int = 960, size: int = 384) -> List[Path]:
-    JPEG_DIR.mkdir(parents=True, exist_ok=True)
-    existing = sorted(JPEG_DIR.glob("img_*.jpg"))
-    if len(existing) >= num_images:
-        return existing[:num_images]
-    print(f"[Setup] Generating {num_images} real {size}x{size} JPEG files on NVMe disk...")
-    rng = np.random.default_rng(42)
-    paths = []
-    for i in range(num_images):
-        p = JPEG_DIR / f"img_{i:04d}.jpg"
-        if not p.exists():
-            arr = rng.integers(0, 256, size=(size, size, 3), dtype=np.uint8)
-            Image.fromarray(arr).save(p, format="JPEG", quality=88)
-        paths.append(p)
-    return paths
+def load_imagenette_samples(num_images: int = 960) -> List[Tuple[Path, int]]:
+    """Loads a deterministic class-balanced subset of real ImageNet JPEGs from Imagenette2-320."""
+    if not IMAGENETTE_DIR.exists():
+        raise FileNotFoundError(f"Imagenette2-320 not found at {IMAGENETTE_DIR}")
+    class_dirs = sorted(d for d in IMAGENETTE_DIR.iterdir() if d.is_dir())
+    per_cls = [sorted(d.glob("*.JPEG")) for d in class_dirs]
+    samples: List[Tuple[Path, int]] = []
+    idx = 0
+    while len(samples) < num_images:
+        added = False
+        for c, files in enumerate(per_cls):
+            if idx < len(files) and len(samples) < num_images:
+                samples.append((files[idx], c))
+                added = True
+        if not added:
+            break
+        idx += 1
+    return samples
 
 
 class RealJPEGDataset(Dataset):
-    def __init__(self, paths: List[Path], heavy_aug: bool = True):
-        self.paths = [str(p) for p in paths]
+    def __init__(self, samples: List[Tuple[Path, int]], heavy_aug: bool = True):
+        self.samples = [(str(p), int(c)) for p, c in samples]
         if heavy_aug:
             self.tf = T.Compose([
                 T.RandomResizedCrop(224, scale=(0.5, 1.0)),
@@ -96,13 +99,14 @@ class RealJPEGDataset(Dataset):
             ])
 
     def __len__(self) -> int:
-        return len(self.paths)
+        return len(self.samples)
 
     def __getitem__(self, idx: int):
-        with Image.open(self.paths[idx]) as im:
+        path, label = self.samples[idx]
+        with Image.open(path) as im:
             img = im.convert("RGB")
             x = self.tf(img)
-        return x, idx % 100
+        return x, label
 
 
 class KiTS19HighMemDataset(Dataset):
@@ -281,18 +285,19 @@ def run_epoch_with_metrics(
 
 
 def build_scenario(sc_id: str):
-    jpegs = ensure_real_jpegs(960, 384)
     device = torch.device("cuda:0")
     if sc_id == "S1_Vision2D_DataBound":
-        ds = RealJPEGDataset(jpegs[:960], heavy_aug=True)
-        model = tvm.mobilenet_v3_small(weights=None, num_classes=100).to(device)
+        samples = load_imagenette_samples(960)
+        ds = RealJPEGDataset(samples, heavy_aug=True)
+        model = tvm.mobilenet_v3_small(weights=None, num_classes=10).to(device)
         opt = optim.SGD(model.parameters(), lr=0.02, momentum=0.9)
         return ds, model, nn.CrossEntropyLoss(), opt, True, 1, 64, 5, 1400.0
     elif sc_id == "S2_Vision2D_ComputeBound":
-        ds = RealJPEGDataset(jpegs[:480], heavy_aug=False)
-        model = tvm.resnet50(weights=None, num_classes=100).to(device)
+        samples = load_imagenette_samples(480)
+        ds = RealJPEGDataset(samples, heavy_aug=False)
+        model = tvm.resnet50(weights=None, num_classes=10).to(device)
         opt = optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
-        # 2 inner compute steps per batch on AMP keeps VRAM < 700 MiB while making t_gpu ~ 390ms (true Compute-Bound!)
+        # 2 inner compute steps per batch on AMP keeps VRAM < 700 MiB while making t_gpu ~ 174ms (Compute-Bound)
         return ds, model, nn.CrossEntropyLoss(), opt, True, 2, 16, 5, 1400.0
     elif sc_id == "S3_Medical3D_KiTS19_TightRAM":
         ds = KiTS19HighMemDataset(num_samples=48, patch_size=(128, 128, 96))
@@ -302,8 +307,10 @@ def build_scenario(sc_id: str):
     raise ValueError(f"Unknown scenario {sc_id}")
 
 
-def run_isolated_single(sc_id: str, sys_key: str, out_file: Path):
+def run_isolated_single(sc_id: str, sys_key: str, out_file: Path, budget_override: float | None = None):
     ds, model, criterion, optimizer, use_amp, gpu_rep, batch_size, epochs, ram_budget_mb = build_scenario(sc_id)
+    if budget_override is not None:
+        ram_budget_mb = float(budget_override)
     device = torch.device("cuda:0")
     topo = detect_cpu_topology()
     n_logical = topo.num_logical_cpus
@@ -405,22 +412,23 @@ def run_isolated_single(sc_id: str, sys_key: str, out_file: Path):
                     c_idx += 1
 
         elif sys_key == "B4_Plumber_Static":
+            # Fair single-worker probe (W=1, P=2 fixed) so Plumber's static LP runs before scaling
             dl_probe = DataLoader(
                 ds, batch_size=batch_size, shuffle=True,
-                num_workers=2, prefetch_factor=2, persistent_workers=False,
+                num_workers=1, prefetch_factor=2, persistent_workers=False,
                 pin_memory=True, drop_last=True,
             )
             active_dl = dl_probe
-            chosen_configs.append("W=2,P=2")
+            chosen_configs.append("W=1,P=2")
             m1 = run_epoch_with_metrics(dl_probe, model, criterion, optimizer, device, use_amp, gpu_rep, ram_budget_mb)
             m1["epoch"] = 1
-            m1["config"] = "W=2,P=2"
+            m1["config"] = "W=1,P=2"
             epoch_logs.append(m1)
             shutdown_dataloader(dl_probe)
 
-            per_w_ram = max(25.0, m1["peak_ram_mb"] / 2.0)
+            per_w_ram = max(25.0, m1["peak_ram_mb"])
             max_w_ram = max(1, int(ram_budget_mb // per_w_ram))
-            est_fetch = (m1["avg_wait_ms"] + m1["avg_gpu_ms"]) * 2.0 * 0.90
+            est_fetch = m1["avg_wait_ms"] + m1["avg_gpu_ms"]
             w_lp = min(n_logical, max_w_ram, max(1, math.ceil(est_fetch / max(1.0, m1["avg_gpu_ms"]))))
 
             dl_static = DataLoader(
@@ -457,6 +465,7 @@ def run_isolated_single(sc_id: str, sys_key: str, out_file: Path):
             "total_time_sec": 0.0,
             "steady_gpu_busy_pct": 0.0,
             "steady_wait_ms": 0.0,
+            "steady_gpu_ms": 0.0,
             "peak_ram_mb": max([oom_peak_mb] + [e["peak_ram_mb"] for e in epoch_logs]),
             "final_config": last_cfg,
             "epochs": epoch_logs,
@@ -470,6 +479,7 @@ def run_isolated_single(sc_id: str, sys_key: str, out_file: Path):
             "total_time_sec": round(float(np.sum([e["epoch_sec"] for e in epoch_logs])), 2),
             "steady_gpu_busy_pct": round(float(np.mean([e["gpu_busy_pct"] for e in steady])), 1),
             "steady_wait_ms": round(float(np.mean([e["avg_wait_ms"] for e in steady])), 2),
+            "steady_gpu_ms": round(float(np.mean([e["avg_gpu_ms"] for e in steady])), 2),
             "peak_ram_mb": round(float(max(e["peak_ram_mb"] for e in epoch_logs)), 1),
             "final_config": chosen_configs[-1],
             "epochs": epoch_logs,
@@ -480,25 +490,25 @@ def run_isolated_single(sc_id: str, sys_key: str, out_file: Path):
 
 
 def run_ablation_single(which: str):
-    jpegs = ensure_real_jpegs(960, 384)
     device = torch.device("cuda:0")
     topo = detect_cpu_topology()
 
     if which == "topo":
-        ds = RealJPEGDataset(jpegs[:960], heavy_aug=True)
+        ds = RealJPEGDataset(load_imagenette_samples(960), heavy_aug=True)
         configs = [
-            ("4W Pinned P-Cores\n(1-Thr/Core, Ours)", 4, topo.p_core_groups, True),
+            ("4W Pinned P-Cores\n(OMP=1, Ours)", 4, topo.p_core_groups, True),
+            ("4W Unpinned OS\n(OMP=1 Only)", 4, [], True),
             ("4W Unpinned OS\n(PyTorch Default)", 4, [], False),
-            ("6W Mixed Ring\n(4P + 2E Straggler)", 6, topo.p_core_groups + topo.e_core_groups[:2], True),
-            ("4W Pinned E-Cores\n(Gracemont Only)", 4, topo.e_core_groups, True),
+            ("6W Mixed Ring\n(4P+2E, OMP=1)", 6, topo.p_core_groups + topo.e_core_groups[:2], True),
+            ("4W Pinned E-Cores\n(OMP=1)", 4, topo.e_core_groups, True),
             ("12W All Logical\n(os.cpu_count())", 12, [], False),
         ]
         results = []
         for label, w, core_groups, cap_omp in configs:
-            model = tvm.mobilenet_v3_small(weights=None, num_classes=100).to(device)
+            model = tvm.mobilenet_v3_small(weights=None, num_classes=10).to(device)
             crit = nn.CrossEntropyLoss()
             opt = optim.SGD(model.parameters(), lr=0.02, momentum=0.9)
-            init_fn = _WorkerAffinityInitializer(core_groups) if (core_groups or cap_omp) else None
+            init_fn = _WorkerAffinityInitializer(core_groups, cap_omp=cap_omp) if (core_groups or cap_omp) else None
             dl = DataLoader(
                 ds, batch_size=64, shuffle=True, num_workers=w, prefetch_factor=2,
                 persistent_workers=True, pin_memory=True, drop_last=True, worker_init_fn=init_fn,
@@ -560,12 +570,50 @@ def run_ablation_single(which: str):
             json.dump({"timeline": timeline, "decisions": [d.__dict__ for d in smart.decisions]}, f, indent=2)
 
 
-def orchestrate_all(reuse_cached: bool = False):
-    ensure_real_jpegs(960, 384)
+def aggregate_repeats(sys_key: str, runs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    n = len(runs)
+    oom_runs = sum(1 for r in runs if r["oom"])
+    ok_runs = [r for r in runs if not r["oom"]]
+    cfgs = [r["final_config"] for r in runs]
+    mode_cfg = max(set(cfgs), key=cfgs.count)
+    all_oom = (len(ok_runs) == 0)
 
+    def _mean_std(vals: List[float], nd: int = 2) -> Tuple[float, float]:
+        if not vals:
+            return 0.0, 0.0
+        m = float(np.mean(vals))
+        s = float(np.std(vals, ddof=1)) if len(vals) > 1 else 0.0
+        return round(m, nd), round(s, nd)
+
+    tput_m, tput_s = _mean_std([r["steady_throughput"] for r in ok_runs], 2)
+    ram_m, ram_s = _mean_std([r["peak_ram_mb"] for r in (runs if all_oom else ok_runs)], 1)
+    gpu_busy_m, _ = _mean_std([r["steady_gpu_busy_pct"] for r in ok_runs], 1)
+    wait_m, _ = _mean_std([r["steady_wait_ms"] for r in ok_runs], 2)
+    gpu_ms_m, _ = _mean_std([r.get("steady_gpu_ms", 0.0) for r in ok_runs], 2)
+    time_m, _ = _mean_std([r["total_time_sec"] for r in ok_runs], 2)
+
+    return {
+        "system": sys_key,
+        "repeats": n,
+        "oom_runs": oom_runs,
+        "oom": oom_runs > (n / 2),
+        "steady_throughput": tput_m,
+        "steady_throughput_std": tput_s,
+        "total_time_sec": time_m,
+        "steady_gpu_busy_pct": gpu_busy_m,
+        "steady_wait_ms": wait_m,
+        "steady_gpu_ms": gpu_ms_m,
+        "peak_ram_mb": ram_m,
+        "peak_ram_std": ram_s,
+        "final_config": mode_cfg,
+        "runs": runs,
+    }
+
+
+def orchestrate_all(reuse_cached: bool = False, repeats: int = 1, skip_ablations: bool = False):
     scenarios = [
-        ("S1_Vision2D_DataBound", "Scenario 1: 2D Vision Data-Bound (MobileNetV3 + Heavy JPEG Aug)", 1400.0),
-        ("S2_Vision2D_ComputeBound", "Scenario 2: 2D Vision Compute-Bound (ResNet-50 + Light Aug)", 1400.0),
+        ("S1_Vision2D_DataBound", "Scenario 1: 2D Vision Data-Bound (Imagenette2-320 + MobileNetV3 + Heavy Aug)", 1400.0),
+        ("S2_Vision2D_ComputeBound", "Scenario 2: 2D Vision Compute-Bound (Imagenette2-320 + ResNet-50 + Light Aug)", 1400.0),
         ("S3_Medical3D_KiTS19_TightRAM", "Scenario 3: 3D Medical KiTS19 High-Memory (Tight 600 MB Budget)", 600.0),
     ]
     systems = [
@@ -582,34 +630,52 @@ def orchestrate_all(reuse_cached: bool = False):
 
     for sc_id, sc_title, budget in scenarios:
         print("\n" + "#" * 76)
-        print(f"### {sc_title}")
+        print(f"### {sc_title} (repeats={repeats}, interleaved)")
         print("#" * 76)
+        per_sys_runs: Dict[str, List[Dict[str, Any]]] = {s: [] for s in systems}
+
+        for r in range(1, repeats + 1):
+            print(f"\n  --- Repeat {r}/{repeats} ---")
+            for sys_key in systems:
+                out_f = TMP_DIR / f"{sc_id}__{sys_key}__r{r}.json"
+                if not (reuse_cached and out_f.exists()):
+                    if out_f.exists():
+                        out_f.unlink()
+                    cmd = [sys.executable, str(Path(__file__).resolve()), "--single", sc_id, sys_key, str(out_f)]
+                    subprocess.run(cmd, check=True)
+                    time.sleep(1.5)
+                with open(out_f) as f:
+                    per_sys_runs[sys_key].append(json.load(f))
+
         sc_res = []
         for sys_key in systems:
-            out_f = TMP_DIR / f"{sc_id}__{sys_key}.json"
-            if not (reuse_cached and out_f.exists()):
-                if out_f.exists():
-                    out_f.unlink()
-                cmd = [sys.executable, str(Path(__file__).resolve()), "--single", sc_id, sys_key, str(out_f)]
-                subprocess.run(cmd, check=True)
-            with open(out_f) as f:
-                res = json.load(f)
+            res = aggregate_repeats(sys_key, per_sys_runs[sys_key])
             sc_res.append(res)
-            status = "✖ OOM CRASH!" if res["oom"] else f"Tput={res['steady_throughput']} | GPU={res['steady_gpu_busy_pct']}% | Wait={res['steady_wait_ms']}ms"
-            print(f"  ==> [{sys_key:<22}] Config=({res['final_config']:<9}) | PeakRAM={res['peak_ram_mb']:6.1f}MB | {status}")
+            oom_tag = f"OOM {res['oom_runs']}/{repeats}"
+            status = (
+                f"✖ {oom_tag}!"
+                if res["oom"]
+                else f"Tput={res['steady_throughput']}±{res['steady_throughput_std']} | GPU={res['steady_gpu_busy_pct']}% (step={res['steady_gpu_ms']}ms) | Wait={res['steady_wait_ms']}ms | {oom_tag}"
+            )
+            print(f"  ==> [{sys_key:<22}] Config=({res['final_config']:<9}) | PeakRAM={res['peak_ram_mb']:6.1f}±{res['peak_ram_std']:4.1f}MB | {status}")
             flat_rows.append({
                 "scenario": sc_id,
                 "ram_budget_mb": budget,
                 "system": sys_key,
+                "repeats": repeats,
+                "oom_runs": res["oom_runs"],
                 "oom": res["oom"],
                 "final_config": res["final_config"],
                 "steady_throughput": res["steady_throughput"],
+                "steady_throughput_std": res["steady_throughput_std"],
                 "steady_gpu_busy_pct": res["steady_gpu_busy_pct"],
+                "steady_gpu_ms": res["steady_gpu_ms"],
                 "steady_wait_ms": res["steady_wait_ms"],
                 "peak_ram_mb": res["peak_ram_mb"],
+                "peak_ram_std": res["peak_ram_std"],
                 "total_time_sec": res["total_time_sec"],
             })
-        all_results[sc_id] = {"title": sc_title, "ram_budget_mb": budget, "results": sc_res}
+        all_results[sc_id] = {"title": sc_title, "ram_budget_mb": budget, "repeats": repeats, "results": sc_res}
 
     with open(RES_DIR / "poc_benchmark_results.json", "w") as f:
         json.dump(all_results, f, indent=2)
@@ -618,29 +684,85 @@ def orchestrate_all(reuse_cached: bool = False):
         writer.writeheader()
         writer.writerows(flat_rows)
 
-    print("\n=== Running Isolated Ablation A (Hybrid CPU Topology) ===")
-    if not (reuse_cached and (RES_DIR / "ablation_hybrid_topology.json").exists()):
-        subprocess.run([sys.executable, str(Path(__file__).resolve()), "--ablation", "topo"], check=True)
-    else:
-        print("  [Cached] Reusing verified ablation_hybrid_topology.json")
-    print("\n=== Running Isolated Ablation B (Dynamic Memory Spike Guard) ===")
-    subprocess.run([sys.executable, str(Path(__file__).resolve()), "--ablation", "guard"], check=True)
+    if not skip_ablations:
+        print("\n=== Running Isolated Ablation A (Hybrid CPU Topology) ===")
+        if not (reuse_cached and (RES_DIR / "ablation_hybrid_topology.json").exists()):
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), "--ablation", "topo"], check=True)
+        else:
+            print("  [Cached] Reusing verified ablation_hybrid_topology.json")
+        print("\n=== Running Isolated Ablation B (Dynamic Memory Spike Guard) ===")
+        if not (reuse_cached and (RES_DIR / "ablation_rollback_guard.json").exists()):
+            subprocess.run([sys.executable, str(Path(__file__).resolve()), "--ablation", "guard"], check=True)
+        else:
+            print("  [Cached] Reusing verified ablation_rollback_guard.json")
     print("\n✅ Full PoC benchmark suite completed!")
+
+
+def run_s3_budget_sweep():
+    sc_id = "S3_Medical3D_KiTS19_TightRAM"
+    budgets = [500.0, 600.0, 750.0, 950.0]
+    systems = [
+        "B0_Default_W0",
+        "B1_Naive_CPUCount",
+        "B2_DLCache_RateMatch",
+        "B3_tfdata_Reactive",
+        "B4_Plumber_Static",
+        "Ours_SmartDataLoader",
+    ]
+    rows: List[Dict[str, Any]] = []
+    for b in budgets:
+        print(f"\n=== S3 Budget Sweep: Budget = {b:.0f} MB ===")
+        for sys_key in systems:
+            out_f = TMP_DIR / f"sweep_{int(b)}MB__{sys_key}.json"
+            if out_f.exists():
+                out_f.unlink()
+            cmd = [
+                sys.executable, str(Path(__file__).resolve()),
+                "--single", sc_id, sys_key, str(out_f),
+                "--budget-override", str(b),
+            ]
+            subprocess.run(cmd, check=True)
+            with open(out_f) as f:
+                res = json.load(f)
+            status = "✖ OOM" if res["oom"] else f"Tput={res['steady_throughput']} vol/s"
+            print(f"  [{int(b)} MB] {sys_key:<22} ({res['final_config']:<9}) | RAM={res['peak_ram_mb']:6.1f}MB | {status}")
+            rows.append({
+                "budget_mb": b,
+                "system": sys_key,
+                "oom": res["oom"],
+                "final_config": res["final_config"],
+                "steady_throughput": res["steady_throughput"],
+                "peak_ram_mb": res["peak_ram_mb"],
+            })
+            time.sleep(1.0)
+    with open(RES_DIR / "s3_budget_sweep.json", "w") as f:
+        json.dump(rows, f, indent=2)
+    with open(RES_DIR / "s3_budget_sweep.csv", "w", newline="") as f:
+        writer = csv.DictWriter(f, fieldnames=list(rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(rows)
+    print("\n✅ S3 Budget Sweep completed!")
 
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--single", nargs=3, metavar=("SCENARIO", "SYSTEM", "OUTFILE"))
+    parser.add_argument("--budget-override", type=float, default=None)
     parser.add_argument("--ablation", choices=["topo", "guard"])
+    parser.add_argument("--repeats", type=int, default=1)
     parser.add_argument("--reuse-cached", action="store_true", help="Reuse existing isolated_runs JSONs if present")
+    parser.add_argument("--skip-ablations", action="store_true")
+    parser.add_argument("--budget-sweep", action="store_true", help="Run S3 RAM budget sweep [500, 600, 750, 950] MB")
     args = parser.parse_args()
 
     if args.single:
-        run_isolated_single(args.single[0], args.single[1], Path(args.single[2]))
+        run_isolated_single(args.single[0], args.single[1], Path(args.single[2]), budget_override=args.budget_override)
     elif args.ablation:
         run_ablation_single(args.ablation)
+    elif args.budget_sweep:
+        run_s3_budget_sweep()
     else:
-        orchestrate_all(reuse_cached=args.reuse_cached)
+        orchestrate_all(reuse_cached=args.reuse_cached, repeats=args.repeats, skip_ablations=args.skip_ablations)
 
 
 if __name__ == "__main__":

@@ -1,0 +1,24 @@
+{
+  "system": "B2_DLCache_RateMatch",
+  "oom": true,
+  "steady_throughput": 0.0,
+  "total_time_sec": 0.0,
+  "steady_gpu_busy_pct": 0.0,
+  "steady_wait_ms": 0.0,
+  "steady_gpu_ms": 0.0,
+  "peak_ram_mb": 964.6,
+  "final_config": "W=4,P=2",
+  "epochs": [
+    {
+      "throughput": 20.39,
+      "epoch_sec": 2.354,
+      "avg_wait_ms": 20.41,
+      "avg_gpu_ms": 26.37,
+      "gpu_busy_pct": 56.4,
+      "peak_ram_mb": 615.8,
+      "batches": 24,
+      "epoch": 1,
+      "config": "W=2,P=2"
+    }
+  ]
+}

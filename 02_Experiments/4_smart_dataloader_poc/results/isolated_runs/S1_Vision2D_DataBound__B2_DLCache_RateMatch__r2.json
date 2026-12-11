@@ -1,0 +1,68 @@
+{
+  "system": "B2_DLCache_RateMatch",
+  "oom": false,
+  "steady_throughput": 418.92,
+  "total_time_sec": 12.71,
+  "steady_gpu_busy_pct": 99.8,
+  "steady_wait_ms": 0.08,
+  "steady_gpu_ms": 39.55,
+  "peak_ram_mb": 1092.2,
+  "final_config": "W=6,P=2",
+  "epochs": [
+    {
+      "throughput": 299.98,
+      "epoch_sec": 3.2,
+      "avg_wait_ms": 92.49,
+      "avg_gpu_ms": 40.47,
+      "gpu_busy_pct": 30.4,
+      "peak_ram_mb": 333.9,
+      "batches": 15,
+      "epoch": 1,
+      "config": "W=2,P=2"
+    },
+    {
+      "throughput": 366.32,
+      "epoch_sec": 2.621,
+      "avg_wait_ms": 0.07,
+      "avg_gpu_ms": 40.98,
+      "gpu_busy_pct": 99.8,
+      "peak_ram_mb": 1045.7,
+      "batches": 15,
+      "epoch": 2,
+      "config": "W=6,P=2"
+    },
+    {
+      "throughput": 402.1,
+      "epoch_sec": 2.387,
+      "avg_wait_ms": 0.07,
+      "avg_gpu_ms": 39.42,
+      "gpu_busy_pct": 99.8,
+      "peak_ram_mb": 1092.2,
+      "batches": 15,
+      "epoch": 3,
+      "config": "W=6,P=2"
+    },
+    {
+      "throughput": 441.53,
+      "epoch_sec": 2.174,
+      "avg_wait_ms": 0.08,
+      "avg_gpu_ms": 39.54,
+      "gpu_busy_pct": 99.8,
+      "peak_ram_mb": 1047.8,
+      "batches": 15,
+      "epoch": 4,
+      "config": "W=6,P=2"
+    },
+    {
+      "throughput": 413.14,
+      "epoch_sec": 2.324,
+      "avg_wait_ms": 0.09,
+      "avg_gpu_ms": 39.7,
+      "gpu_busy_pct": 99.8,
+      "peak_ram_mb": 1052.2,
+      "batches": 15,
+      "epoch": 5,
+      "config": "W=6,P=2"
+    }
+  ]
+}

@@ -33,6 +33,7 @@ thesis/
 │   │   ├── AutoTuning_Taxonomy_and_Advisor_Feedback.md
 │   │   ├── MVT_Thesis_Decision_and_Roadmap.md ← Final Path A vs B MVT decision & 8-week plan
 │   │   ├── Advisor_Reset_Storyline.md  ← Complete Research Journey & PoC reset script for Advisor
+│   │   ├── Core_Baselines_and_2026_Deep_Dive.md ← Detailed study guide on SmartDataLoader + 6 Core Papers + 2026 citations
 │   │   ├── Thesis_Roadmap.md        ← 4-Phase execution plan
 │   │   └── Presentation_Script.md  ← Advisor proposal presentation script
 │   └── 03_Papers_MD/               ← AI-readable Markdown copies of papers
@@ -78,3 +79,11 @@ thesis/
    - tf.data auto-tuning uses **Gradient Descent on M/M/1/k Queueing Model** (NOT Hill-Climbing).
    - **Synergy** (OSDI '22) is a Cluster Scheduler, NOT a DataLoader or CNN quantization tool. Do NOT cite it in the context of data loading.
    - MinatoLoader is tested on **512GB RAM HPC**, NOT commodity hardware. Its Section 5.5 shows it *tolerates* memory constraints but does NOT *proactively tune* based on available RAM.
+
+## 4. Lean Engineering & No-Slop Rules (Poteto-Inspired)
+
+1. **Minimum Viable Code:** Write the simplest code that proves the research hypothesis. Do NOT add speculative abstractions, unused dataclasses, or defensive layers not backed by an actual experiment or figure.
+2. **One Feature = One Evidence:** Every mechanism in `smart_dataloader.py` must map directly to a measured table row or ablation plot. If it is not evaluated, cut it.
+3. **Explicit Data Shapes First:** State tensor shapes, RAM budgets, and metric units up front before coding benchmarks.
+4. **No-Slop Prose & Zero Note Deletion:** Keep explanations concise and direct (cut filler text), avoid duplicating documents across files, and **never delete existing research notes** so the user can always review the full trail.
+5. **Verify Before Claiming:** Never assume code or plots work — run them on real hardware and inspect generated figures before reporting done.

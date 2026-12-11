@@ -1,0 +1,24 @@
+{
+  "system": "B3_tfdata_Reactive",
+  "oom": true,
+  "steady_throughput": 0.0,
+  "total_time_sec": 0.0,
+  "steady_gpu_busy_pct": 0.0,
+  "steady_wait_ms": 0.0,
+  "steady_gpu_ms": 0.0,
+  "peak_ram_mb": 605.3,
+  "final_config": "W=2,P=2",
+  "epochs": [
+    {
+      "throughput": 12.27,
+      "epoch_sec": 3.911,
+      "avg_wait_ms": 94.46,
+      "avg_gpu_ms": 29.2,
+      "gpu_busy_pct": 23.6,
+      "peak_ram_mb": 302.6,
+      "batches": 24,
+      "epoch": 1,
+      "config": "W=1,P=2"
+    }
+  ]
+}

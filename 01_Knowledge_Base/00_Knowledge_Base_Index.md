@@ -18,6 +18,7 @@ tags:
 - [[Data_Pipeline_Bottlenecks_and_PyTorch_Limitations]] (ปัญหาคอขวดข้อมูล, PyTorch GIL, และแนวทางแก้ปัญหาจาก 4 เปเปอร์หลัก)
 - [[MinatoLoader_Citation_and_Foundation_Analysis]] (เจาะลึก Citations, รากฐานแนวคิด, และระบบเบสไลน์ DALI / Pecan / PyTorch ของ MinatoLoader - EuroSys '26)
 - [[AutoTuning_Taxonomy_and_Advisor_Feedback]] (Taxonomy การทำ Auto-tune 5 มิติ, การจำแนกตำแหน่งงานวิจัย, Scope Strategy แบบ Hybrid Pattern-Aware, และการวิเคราะห์ Case Study Weather Time-Series)
+- [[Core_Baselines_and_2026_Deep_Dive]] (คู่มือเจาะลึกไส้ในโค้ด SmartDataLoader, 6 เปเปอร์หลักที่เทียบ, และโพย Forward Citations ปี 2025–2026 สำหรับใช้อ่านทำความเข้าใจเอง)
 
 ### Research Planning & Presentation
 

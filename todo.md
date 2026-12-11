@@ -1,0 +1,3 @@
+- อ่านและทำความเข้าใจ Advisor_Reset_Storyline.md
+- อ่านและทำความเข้าใจ Core_Baselines_and_2026_Deep_Dive.md
+- ดูโค้ดและการทดลองใน 4_smart_dataloader_poc
