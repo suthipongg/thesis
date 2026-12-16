@@ -20,7 +20,7 @@ date: 2026-12-07
 
 ## 🎤 บทพูดเปิดประเด็น (30 วินาทีแรก)
 
-> *"อาจารย์ครับ เนื่องจากเราเว้นช่วงไปนานและรอบก่อนผมพาไปลงลึกเรื่องแก้โค้ดของ MinatoLoader จนอาจดูหลุดจากโจทย์ตั้งต้น วันนี้ผมจึงขอสรุปเส้นทางงานวิจัยตั้งแต่จุดเริ่มต้น 5 ขั้นสั้นๆ ให้เห็นว่าทำไมตอนนั้นถึงแวะไปดู Minato เราได้บทเรียนอะไรกลับมา และวันนี้ผมได้ปรับโฟกัสกลับมาที่โจทย์หลักเรื่อง **Auto-Configuration ของ PyTorch DataLoader บนเครื่องทั่วไป** โดยตัด Minato ออกจาก Baseline หลัก เทียบกับงานวิจัยสาย Auto-tuning โดยตรง 5 แนวทาง และรันผล Proof-of-Concept บนเครื่องจริงมาให้ดูครบแล้วครับ"*
+> *"อาจารย์ครับ เนื่องจากเราเว้นช่วงไปนานและรอบก่อนผมพาไปลงลึกเรื่องแก้โค้ดของ MinatoLoader จนอาจดูหลุดจากโจทย์ตั้งต้น วันนี้ผมจึงขอสรุปเส้นทางงานวิจัยตั้งแต่จุดเริ่มต้น 5 ขั้นสั้นๆ ให้เห็นว่าทำไมตอนนั้นถึงแวะไปดู Minato เราได้บทเรียนอะไรกลับมา และวันนี้ผมได้ปรับโฟกัสกลับมาที่โจทย์หลักเรื่อง **Auto-Configuration ของ PyTorch DataLoader แบบ Single-Node ภายใต้เพดาน RAM จำกัด (ครอบคลุมทั้ง Workstation/Laptop และ Single-GPU Server/Container)** โดยตัด Minato ออกจาก Baseline หลัก เทียบกับงานวิจัยสาย Auto-tuning โดยตรง 5 แนวทาง และรันผล Proof-of-Concept บนข้อมูลจริงครบแล้วครับ"*
 
 ---
 
@@ -67,7 +67,7 @@ flowchart LR
 | **4. `DLCache`**<br>*(Vanderbilt — [ISORC '23](https://www.dre.vanderbilt.edu/~gokhale/WWW/papers/ISORC23_DLCache.pdf), 4 cites)* | △ *(ZeroMQ/NFS)* | ✗ *(เฉพาะ W)* | ✗ | ✗ | ✗ | Rate-Matching $\omega=\lceil t_{\text{fetch}}/t_{\text{req}}\rceil$ ไม่จูน `P` ไม่ดู RAM **→ Baseline `B2` (Rate-Matching)** |
 | **5. `cedar`**<br>*(Stanford — [PVLDB '24](https://arxiv.org/abs/2401.08895), 23 cites)* | ✗ *(DSL ใหม่)* | △ *(Graph Opt)* | △ *(Offload)* | ✗ | ✗ | ต้องเขียน Pipeline ใหม่ด้วย API ของ `cedar` ไม่ใช่ Drop-in **→ เทียบเชิงคุณสมบัติใน Ch. 2** |
 | **6. `SPDL`**<br>*(Meta — [arXiv:2504.20067](https://arxiv.org/abs/2504.20067), '25–'26)* | ✗ *(API ใหม่)* | ✗ *(Manual)* | △ *(ลด RAM ด้วย Thread)* | ✗ | ✗ | ใช้ Thread-pool/Python 3.13t แทน Multiprocessing แต่ไม่มี Auto-tuner **→ เทียบเชิงคุณสมบัติใน Ch. 2** |
-| **★ `SmartDataLoader` (Ours)** | **✓ (1 บรรทัด)** | **✓ `(W*, P*)`** | **✓ (`smaps_rollup`)** | **✓ (P-Core Pin)** | **✓ (Epoch Guard)** | **One-shot Warmup 10 Batches · ไม่รื้อโค้ด · 0 OOM บน Commodity HW** |
+| **★ `SmartDataLoader` (Ours)** | **✓ (1 บรรทัด)** | **✓ `(W*, P*)`** | **✓ (`smaps_rollup`)** | **✓ (P-Core / Phys Pin)** | **✓ (Epoch Re-Solve)** | **1-Core First-Principles · 0 Magic Numbers · 0 OOM (Single-Node, Hybrid & Server)** |
 
 ### 🔎 สรุปภาพรวม Forward Citations ปี 2025–2026 (เช็กจาก OpenAlex ถึง พ.ย. 2026)
 งานวิจัยรุ่นใหม่ที่อ้างอิงต่อจาก 6 ระบบข้างบนแตกออกเป็น 3 กลุ่ม ซึ่ง **ยังไม่มีงานใดแก้โจทย์ Drop-in Commodity Auto-Configuration ของเรา** *(อ่านรายละเอียดทีละเปเปอร์ได้ที่ [[01_Knowledge_Base/02_Notes/Core_Baselines_and_2026_Deep_Dive|Core_Baselines_and_2026_Deep_Dive]])*:
@@ -76,7 +76,7 @@ flowchart LR
 3. **งานสเกล Cluster / Multi-Job (คนละโจทย์กับ Single-Node Commodity):** `TensorSocket` ([ACM SIGMOD '25](https://doi.org/10.1145/3749185)) / `Seneca` ([arXiv:2511.13724](https://doi.org/10.48550/arxiv.2511.13724)) เน้นแชร์ DataLoader/Cache ข้ามหลายจ็อบพร้อมกัน (HPO/NAS) ส่วน `DataHelix` ([arXiv:2611.09411](https://doi.org/10.48550/arxiv.2611.09411), พ.ย. '26) และ `MegaScale-Data` ([ACM '26](https://doi.org/10.1145/3767295.3803568)) เป็น Distributed Data Plane บนคลัสเตอร์ใหญ่
 
 ### 🎯 สรุป Research Gap ที่คมและชัดเจนที่สุดของวิทยานิพนธ์นี้
-> **ยังไม่มีระบบ Auto-Configuration แบบ Python Drop-in สำหรับ PyTorch DataLoader ที่สามารถ (1) ประเมินการใช้หน่วยความจำจริงระดับโพรเซส (`USS + IPC Shared Memory`) เพื่อจูนคู่ `(num_workers, prefetch_factor)` ร่วมกันภายใต้เพดาน RAM อย่างปลอดภัยในรอบเดียวโดยไม่ต้องทำ Grid Search, (2) รู้จักโครงสร้างซีพียูแบบ Hybrid (P-Core vs E-Core) พร้อมผูก Core Affinity อัตโนมัติเพื่อหลีกเลี่ยงคอขวด Round-Robin Straggler, และ (3) มีกลไก Epoch-Boundary Safety Rollback รับมือภาวะ RAM ตึงหรือความเร็วถดถอยบนคอมพิวเตอร์ทั่วไป**
+> **ยังไม่มีระบบ Auto-Configuration แบบ Python Drop-in สำหรับ PyTorch DataLoader ในงาน Single-Node ภายใต้เพดาน RAM จำกัด ที่ใช้โลจิคแกนหลักแบบ First-Principles เพียงชุดเดียวในการ (1) แยกวัดหน่วยความจำจริงระดับโพรเซส (`USS` vs `Pss_Shmem`) จาก `/proc/<pid>/smaps_rollup` เพื่อจูนคู่ `(num_workers, prefetch_factor)` ร่วมกันในรอบเดียวโดยไร้ Magic Numbers และไม่ต้องทำ Grid Search, (2) ตรวจโครงสร้างซีพียูอัตโนมัติ (จำกัดคอร์ P-Core บน Hybrid CPU และ fallback เป็น Physical Cores บน Homogeneous Server) พร้อมผูก Core Affinity + `OMP_NUM_THREADS=1`, และ (3) เรียกซ้ำสมการแกนหลักที่รอยต่อ Epoch หาก RAM จริงจาก OS หดลงกลางคัน**
 
 ---
 
@@ -117,7 +117,7 @@ flowchart LR
 
 ### ผล Ablation ยืนยันสมมติฐานทางวิศวกรรมทั้ง 2 ข้อ
 1. **Ablation A (แยก `OMP=1` vs Hybrid P-Core Pinning บน `Imagenette2-320`):** `4W Pinned P-Cores (OMP=1, Ours)` ทำได้ **`522.4 img/s` (`Wait 4.1 ms`)** ชนะ `4W Unpinned OS (OMP=1 Only)` (`469.5 img/s`, `Wait 15.2 ms`, ช้ากว่า `-10.1%` — พิสูจน์ชัดว่าผลชนะมาจาก P-Core Pinning จริงไม่ใช่แค่ `OMP=1`!), ชนะ `6W Mixed 4P+2E` (`413.9 img/s`, ช้าลง `-20.8%`, RAM `1,153 MB`), และชนะ `12W os.cpu_count()` (`314.4 img/s`, RAM `1,708 MB`)
-2. **Ablation B (Dynamic Memory-Spike Safety Guard):** เมื่อจำลองโปรแกรมอื่นแย่ง RAM กลางคันจนงบลดจาก `920 → 490 MB` ที่ Epoch 4 ระบบตรวจจับและปรับลดจาก `(W=3, P=1)` (`601 MB`) ลงมาเป็น `(W=1, P=2)` ที่รอยต่อ Epoch ทันที กดการใช้ RAM เหลือ **`398 MB < 490 MB`** ใน Epoch 5–6 โดยไม่เกิด OOM Crash!
+2. **Ablation B (Dynamic Memory-Spike Re-Solve):** เมื่อจำลองโปรแกรมอื่นแย่ง RAM กลางคันจนงบลดจาก `920 → 490 MB` ที่ Epoch 4 ระบบตรวจจับและเรียกสมการแกนหลักตัวเดิมปรับลดจาก `(W=3, P=1)` (`670 MB`) ลงมาเป็น `(W=1, P=2)` ที่รอยต่อ Epoch ทันที กดการใช้ RAM เหลือ **`394–403 MB < 490 MB`** ใน Epoch 5–6 โดยไม่เกิด OOM Crash!
 
 ---
 
@@ -126,6 +126,8 @@ flowchart LR
 1. **คำถาม:** *"ทำไมรอบนี้ถึงตัด MinatoLoader ออก ไม่เอามาเทียบแล้ว?"*
    - **คำตอบ:** *"ตามที่อาจารย์ชี้แนะรอบก่อนเลยครับ พอผมกลับไปกางนิยามปัญหาตั้งแต่ต้น (เคสงานพยากรณ์ที่โหลดช้าเพราะตั้งค่า Worker ไม่เป็น) พบว่า MinatoLoader มันแก้คนละโจทย์ คือแก้ความเหลื่อมล้ำของเวลาแปลงไฟล์ต่อชิ้น (Per-sample Skew) ซึ่งปัจจุบัน PyTorch 2.6+ ก็มี `in_order=False` มาช่วยแล้ว แถมโค้ดต้นฉบับของเขาไม่ครบและมีแค่ 1 Citation ผมจึงย้ายมาเทียบกับ 5 แนวทางสาย Auto-tuning พารามิเตอร์โดยตรง (`Default`, `CPU Heuristic`, `DLCache Rate-Matching`, `tf.data-style Reactive`, `Plumber Static LP`) ซึ่งตรงโจทย์ 100% และมีเปเปอร์อ้างอิงชัดเจนทุกตัวครับ"*
 2. **คำถาม:** *"แค่หาค่า `num_workers` กับ `prefetch_factor` ทำไมไม่รัน Grid Search เหมือนเปเปอร์ `DPT`?"*
-   - **คำตอบ:** *"Grid Search บนเครื่อง RAM 16GB มีจุดตาย 2 ข้อครับ: (1) เสียเวลารันลองผิดลองถูกหลายรอบ และ (2) ตอนที่ Grid Search กวาดไปลองค่าสูงๆ เช่น `(W=8, P=4)` บนข้อมูล 3D CT เครื่องจะเกิด **OOM Crash ตายกลางอากาศ** ทันที ในขณะที่ `SmartDataLoader` ของเราวัด `USS + IPC Shared Memory` จริงแค่ 10 Batches แรกใน Epoch 1 แล้วคำนวณจุดที่ปลอดภัยใต้เพดาน RAM ในรวดเดียว (One-shot Proactive) โดยแครชเป็นศูนย์ครับ"*
-3. **คำถาม:** *"ถ้าอย่างนั้นขอสรุปขอบเขตเพื่อเคาะจบ (Scope Lock) ของวิทยานิพนธ์เล่มนี้มีอะไรบ้าง?"*
-   - **คำตอบ:** *"ขอบเขตล็อกชัดเจนเป็น **Single-Node Python Drop-in Middleware สำหรับ PyTorch DataLoader บน Commodity Hardware (Hybrid CPU + Limited RAM)** ประกอบด้วย 3 องค์ประกอบหลัก (Hybrid P-Core Pinning, Proactive Joint `(W, P)` RAM Budgeting, และ Epoch-Boundary Safety Guard) ทดสอบกับ 5 Baselines บนงาน 2D Vision, Compute-Bound, และ 3D Medical Segmentation (KiTS19) ครับ"*
+   - **คำตอบ:** *"Grid Search ภายใต้เพดาน RAM จำกัดมีจุดตาย 2 ข้อครับ: (1) เสียเวลารันลองผิดลองถูกหลายรอบ และ (2) ตอนที่ Grid Search กวาดไปลองค่าสูงๆ เช่น `(W=8, P=4)` บนข้อมูล 3D CT เครื่องจะเกิด **OOM Crash ตายกลางอากาศ** ทันที ในขณะที่ `SmartDataLoader` ของเราวัด `USS` และ `Pss_Shmem` จริงแค่ 10 Batches แรกที่ `(W0=1, P0=1)` แล้วคำนวณจุดที่ปลอดภัยใต้เพดาน RAM ในรวดเดียว (One-shot First-Principles) โดยแครชเป็นศูนย์ครับ"*
+3. **คำถาม:** *"ระบบนี้ใช้ได้แค่โน้ตบุ๊ก/เครื่องทั่วไป หรือใช้บนเครื่อง Server แรงๆ (เช่น Xeon + A100) ได้ด้วย?"*
+   - **คำตอบ:** *"สถาปัตยกรรมรองรับ Single-GPU Server และ Cloud/SLURM Container อยู่แล้วครับ เพราะ `detect_cpu_topology()` ตรวจพบ CPU แบบ Homogeneous อัตโนมัติแล้วสลับไปใช้ Physical Cores ทั้งหมดพร้อม `1 Worker/Core + OMP=1` ส่วนสมการ `smaps_rollup` ยังคุมโควตา RAM ใน Container ได้เหมือนเดิมครับ แต่ในวิทยานิพนธ์นี้ขอล็อกขอบเขตไว้ที่ **Single-Node, Single-GPU** (ไม่รวม Multi-GPU DDP/NUMA หรือ Distributed Cluster) และถ้ามีเครื่อง Server/GPU ใหญ่ให้รันเพิ่มในบทที่ 4 สามารถนำโค้ดเดิมไปรันเป็น Cross-Hardware Validation ได้ทันทีครับ"*
+4. **คำถาม:** *"ถ้าอย่างนั้นขอสรุปขอบเขตเพื่อเคาะจบ (Scope Lock) ของวิทยานิพนธ์เล่มนี้มีอะไรบ้าง?"*
+   - **คำตอบ:** *"ขอบเขตล็อกชัดเจนเป็น **Single-Node, Single-GPU Python Drop-in Middleware สำหรับ PyTorch DataLoader ภายใต้เพดาน RAM จำกัด** ใช้โลจิคแกนหลัก 1-Core First-Principles เดียว (Warmup `W0=1, P0=1` + แยกวัด `USS` vs `Pss_Shmem` + Fast-Core Affinity + Epoch-Boundary Re-Solve) ทดสอบกับ 5 Baselines บนข้อมูลจริง `Imagenette2-320` (Data-Bound & Compute-Bound) และ `KiTS19` 3D Medical Segmentation ครับ"*
